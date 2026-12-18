@@ -314,7 +314,7 @@ export class AquaSentinelBotBrain {
   formatHelpMessage(lang) {
     if (lang === 'mr') {
       return [
-        '*AquaSentinel AI · नागपूर व विदर्भ भूजल सहाय्यक*',
+        '*Jal Netra · नागपूर व विदर्भ भूजल सहाय्यक*',
         'मी तुम्हाला कशी मदत करू शकतो? कृपया *1-6* पाठवा किंवा थेट प्रश्न विचारा:',
         '1️⃣ *सध्याची पाणी पातळी व धोका स्थिती*',
         '2️⃣ *पुढील 7-दिवस / 1-महिना / 6-महिने अंदाज*',
@@ -328,7 +328,7 @@ export class AquaSentinelBotBrain {
     }
     if (lang === 'hi') {
       return [
-        '*AquaSentinel AI · नागपुर और विदर्भ भूजल सहायक*',
+        '*Jal Netra · नागपुर और विदर्भ भूजल सहायक*',
         'मैं आपकी किस प्रकार मदद कर सकता हूँ? कृपया *1-6* भेजें या प्रश्न पूछें:',
         '1️⃣ *वर्तमान जल स्तर और जोखिम स्थिति*',
         '2️⃣ *अगले 7-दिन / 1-माह / 6-माह का पूर्वानुमान*',
@@ -341,7 +341,7 @@ export class AquaSentinelBotBrain {
       ].join('\n');
     }
     return [
-      '*AquaSentinel AI · Groundwater Enquiry & Decision Bot*',
+      '*Jal Netra · Groundwater Enquiry & Decision Bot*',
       'How can I help today? Reply with a number (*1-6*) or ask naturally:',
       '1️⃣ *Live Water Depth & Stress Level*',
       '2️⃣ *7-Day / 1-Month / 6-Month Forecasts*',
@@ -390,6 +390,82 @@ export class AquaSentinelBotBrain {
     let lang = langOverride || sub?.lang || detectedLang || 'en';
 
     const pending = convKey ? this.pendingSessions.get(convKey) : null;
+
+    // Policymaker WhatsApp Decision handling on active Real Spike alert (APPROVE / ESCALATE / HOLD / cut%)
+    const decisionMatch = cleanMsg.match(
+      /^(?:\/?action\s+)?(approve|approved|confirm|escalate|hold|monitor|10%|20%|30%)\b(?:\s+(.*))?$/i
+    );
+    if (decisionMatch) {
+      const actionRaw = decisionMatch[1].toUpperCase();
+      const targetStation =
+        this.latestFirebaseSignal?.station_code ||
+        stationCodeOverride ||
+        (await this.resolveStationCode(cleanMsg, 'NGP-NAG-01'));
+      const decisionId = `ACT-${Math.floor(1000 + Math.random() * 9000)}`;
+      const actionLabel =
+        actionRaw.startsWith('APPROV') || actionRaw === 'CONFIRM'
+          ? 'APPROVED EMERGENCY INTERVENTION (20% Pump Restriction + MAR Recharge + Field Dispatch)'
+          : actionRaw === 'ESCALATE'
+            ? 'ESCALATED TO DISTRICT COLLECTOR & MWRRA OVERSIGHT'
+            : actionRaw.endsWith('%')
+              ? `APPROVED EXTRACTION CAP (${actionRaw} Reduction Target)`
+              : 'PLACED UNDER INTENSIVE 6-HOURLY MONITORING (HOLD)';
+
+      const record = {
+        id: decisionId,
+        station_code: targetStation,
+        from_phone: fromJid ? jidToPhone(fromJid) : 'whatsapp-policymaker',
+        sender_name: senderName || sub?.name || 'Policymaker',
+        role: sub?.role || 'policymaker',
+        action: actionRaw,
+        decision: actionLabel,
+        message: cleanMsg,
+        lang,
+        status: 'POLICYMAKER_ACTION_RECORDED',
+        created_at: new Date().toISOString(),
+      };
+      this.saveEnquiryRecord(record);
+
+      // Reflect policymaker WhatsApp action back to Firebase RTDB for live website visibility
+      try {
+        await fetch('https://hackkumbh-default-rtdb.firebaseio.com/aquasentinel/policymaker_decision.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            decision_id: decisionId,
+            station_code: targetStation,
+            action: actionRaw,
+            decision: actionLabel,
+            policymaker_phone: record.from_phone,
+            decided_at: record.created_at,
+          }),
+          signal: AbortSignal.timeout(4000),
+        });
+      } catch {
+        // non-blocking Firebase decision sync
+      }
+
+      const confirmReply =
+        lang === 'mr'
+          ? `✅ *धोरणकर्त्याचा निर्णय नोंदवला (${decisionId})*\nकेंद्र: *${targetStation}*\nकारवाई: *${actionLabel}*\nजिल्हा जल व्यवस्थापक व फील्ड पथकाला कळवले आहे.${this.formatEnquiryFooter(lang)}`
+          : lang === 'hi'
+            ? `✅ *नीति निर्माता निर्णय दर्ज (${decisionId})*\nस्टेशन: *${targetStation}*\nकार्रवाई: *${actionLabel}*\nजिला जल प्रबंधक और फील्ड टीम को सूचित किया गया।${this.formatEnquiryFooter(lang)}`
+            : [
+                `✅ *Policymaker Action Confirmed (${decisionId})*`,
+                `Station: *${targetStation}*`,
+                `Directive: *${actionLabel}*`,
+                `Status synced to Web Dashboard & Water Manager / Field Officer dispatch queue.`,
+              ].join('\n') + this.formatEnquiryFooter(lang);
+
+      return {
+        intent: 'policymaker_action',
+        confidence: 1.0,
+        lang,
+        station_code: targetStation,
+        decision: record,
+        reply: confirmReply,
+      };
+    }
 
     if (pending && /^(cancel|menu|help|exit|back|0)$/i.test(cleanMsg)) {
       this.pendingSessions.delete(convKey);
@@ -533,9 +609,9 @@ export class AquaSentinelBotBrain {
       }
       const msg =
         lang === 'mr'
-          ? `✅ तुम्ही *AquaSentinel AI थेट अलर्ट* साठी नोंदणीकृत आहात.${this.formatEnquiryFooter(lang)}`
+          ? `✅ तुम्ही *Jal Netra थेट अलर्ट* साठी नोंदणीकृत आहात.${this.formatEnquiryFooter(lang)}`
           : lang === 'hi'
-            ? `✅ आप *AquaSentinel AI लाइव अलर्ट* के लिए सब्सक्राइब हो गए हैं।${this.formatEnquiryFooter(lang)}`
+            ? `✅ आप *Jal Netra लाइव अलर्ट* के लिए सब्सक्राइब हो गए हैं।${this.formatEnquiryFooter(lang)}`
             : `✅ Subscribed! You will receive real-time crisis & sensor-fault alerts here.${this.formatEnquiryFooter(lang)}`;
       return { intent, confidence, lang, station_code: stationCode, reply: msg };
     }
@@ -695,7 +771,7 @@ export class AquaSentinelBotBrain {
       const evs = (profile?.qc_events || []).slice(0, 2);
       const lines = [
         `🛡️ *Fault vs. Real Depletion Check — ${stCode}*`,
-        `How AquaSentinel protects you from false alarms:`,
+        `How Jal Netra protects you from false alarms:`,
         `• *Fake Spike (Sensor Fault):* Sudden single jump or stuck flatline with *zero pumping change* → automatically quarantined.`,
         `• *Real Spike (True Depletion):* Sustained water drop matching *active pumping/nearby wells* → triggers crisis alert.`,
       ];
@@ -804,21 +880,22 @@ export class AquaSentinelBotBrain {
     return { intent, confidence, lang, station_code: stationCode, reply: this.formatHelpMessage(lang) };
   }
 
-  async formatLiveSignalBroadcast(signal, lang = 'en') {
+  async formatLiveSignalBroadcast(signal, lang = 'en', sub = null) {
     const mode = signal?.mode || 'normal';
     const stCode = signal?.station_code || 'NGP-NAG-01';
     const depth = signal?.water_level_depth_m ?? '—';
     const discharge = signal?.discharge_lps ?? '—';
     const ts = signal?.triggered_at || new Date().toISOString();
+    const isPolicymaker = sub?.role === 'policymaker' || String(sub?.phone || '').endsWith('7822983308');
 
     if (mode === 'fake_spike') {
       if (lang === 'mr') {
-        return `🛡️ *[AquaSentinel सेन्सर तपासणी]* स्थानक *${stCode}*: *${depth} m_bgl* हा अचानक *FAKE SPIKE (सेन्सर बिघाड)* आढळला व वगळला. भूजल संकट नाही.${this.formatEnquiryFooter(lang)}`;
+        return `🛡️ *[Jal Netra सेन्सर तपासणी]* स्थानक *${stCode}*: *${depth} m_bgl* हा अचानक *FAKE SPIKE (सेन्सर बिघाड)* आढळला व वगळला. भूजल संकट नाही.${this.formatEnquiryFooter(lang)}`;
       }
       if (lang === 'hi') {
-        return `🛡️ *[AquaSentinel सेंसर जांच]* स्टेशन *${stCode}*: *${depth} m_bgl* एक अलग *FAKE SPIKE (सेंसर त्रुटि)* थी जिसे फिल्टर कर दिया गया। कोई जल संकट नहीं है।${this.formatEnquiryFooter(lang)}`;
+        return `🛡️ *[Jal Netra सेंसर जांच]* स्टेशन *${stCode}*: *${depth} m_bgl* एक अलग *FAKE SPIKE (सेंसर त्रुटि)* थी जिसे फिल्टर कर दिया गया। कोई जल संकट नहीं है।${this.formatEnquiryFooter(lang)}`;
       }
-      return `🛡️ *[AquaSentinel Sensor Check]* Station *${stCode}*: Sudden spike (*${depth} m_bgl*) detected as *FAKE SPIKE (Sensor Fault)* and blocked automatically — *no false crisis triggered*.${this.formatEnquiryFooter(lang)}`;
+      return `🛡️ *[Jal Netra Sensor Check]* Station *${stCode}*: Sudden spike (*${depth} m_bgl*) detected as *FAKE SPIKE (Sensor Fault)* and blocked automatically — *no false crisis triggered*.${this.formatEnquiryFooter(lang)}`;
     }
 
     if (mode === 'real_spike') {
@@ -837,11 +914,15 @@ export class AquaSentinelBotBrain {
       if (lang === 'mr') {
         return (
           [
-            `🚨 *[AquaSentinel आणीबाणी | REAL SPIKE — तात्काळ कार्यवाही करा]*`,
+            `🚨 *[Jal Netra धोरणकर्ता आणीबाणी | GENUINE REAL SPIKE — तात्काळ निर्णय घ्या]*`,
             `केंद्र: *${stCode}* (${aquifer})`,
-            `💧 पाणी पातळी: *${depth} m* जमिनीखाली · उपसा प्रवाह: *${discharge} L/s*`,
+            `💧 प्रमाणित पाणी पातळी: *${depth} m* जमिनीखाली · उपसा प्रवाह: *${discharge} L/s*`,
+            `स्थिती: हा सेन्सर बिघाड नसून वास्तविक भूजल घट आहे (वेब डॅशबोर्डवर अलार्म सुरू).`,
             fcLine,
-            `👉 *काय करावे:* पंप उपसा तात्काळ नियंत्रित करा आणि फील्ड अधिकाऱ्याला तपासणीसाठी पाठवा.`,
+            `👉 *कृपया उत्तराने कारवाई निवडा:*`,
+            `• *APPROVE* — 20% उपसा नियंत्रण, पुनर्भरण व फील्ड अधिकारी तपासणी मंजूर करा`,
+            `• *ESCALATE* — जिल्हाधिकारी व MWRRA कडे तात्काळ वर्ग करा`,
+            `• *HOLD* — 6-तासांच्या विशेष देखरेखीखाली ठेवा`,
             `संदर्भ: ${cit} | ${ts}`,
           ].join('\n') + this.formatEnquiryFooter(lang)
         );
@@ -849,33 +930,41 @@ export class AquaSentinelBotBrain {
       if (lang === 'hi') {
         return (
           [
-            `🚨 *[AquaSentinel आपातकाल | REAL SPIKE — तुरंत कार्रवाई करें]*`,
+            `🚨 *[Jal Netra नीति निर्माता आपातकाल | GENUINE REAL SPIKE — निर्णय लें]*`,
             `स्टेशन: *${stCode}* (${aquifer})`,
-            `💧 जल स्तर: *${depth} m* नीचे · पंपिंग प्रवाह: *${discharge} L/s*`,
+            `💧 सत्यापित जल स्तर: *${depth} m* नीचे · पंपिंग प्रवाह: *${discharge} L/s*`,
+            `स्थिति: यह फर्जी स्पाइक नहीं बल्कि वास्तविक भूजल गिरावट है (डैशबोर्ड पर रिपोर्ट दर्ज)।`,
             fcLine,
-            `👉 *तत्काल कदम:* भूजल निकासी कम करें और फील्ड अधिकारी को मौके पर भेजें।`,
+            `👉 *कृपया तुरंत उत्तर भेजकर कार्रवाई चुनें:*`,
+            `• *APPROVE* — 20% पंपिंग कटौती, रीचार्ज कार्य और फील्ड अधिकारी जांच मंजूर करें`,
+            `• *ESCALATE* — जिला कलेक्टर और MWRRA को भेजें`,
+            `• *HOLD* — 6-घंटे की सघन निगरानी में रखें`,
             `संदर्भ: ${cit} | ${ts}`,
           ].join('\n') + this.formatEnquiryFooter(lang)
         );
       }
       return (
         [
-          `🚨 *[AquaSentinel EMERGENCY | REAL SPIKE DETECTED — TAKE ACTION]*`,
+          `🚨 *[Jal Netra ${isPolicymaker ? 'POLICYMAKER ACTION BRIEF' : 'EMERGENCY'} | GENUINE REAL SPIKE DETECTED]*`,
           `Station: *${stCode}* (${aquifer})`,
-          `💧 Verified Depth: *${depth} m* below ground · Active Pumping: *${discharge} L/s*`,
+          `💧 Verified Drawdown: *${depth} m* below ground · Active Pumping: *${discharge} L/s*`,
+          `Validation: Confirmed genuine aquifer depletion (NOT a faulty sensor spike — synced to Dashboard & Policy Desk).`,
           fcLine,
-          `👉 *Immediate Step:* Reduce borewell pumping now, shift to micro-irrigation, and dispatch field verification.`,
+          `⚡ *Action Required — Reply on WhatsApp:*`,
+          `• Reply *APPROVE* — Authorize 20% pumping restriction, MAR recharge & dispatch Field Officer`,
+          `• Reply *ESCALATE* — Escalate immediately to District Collector & MWRRA oversight`,
+          `• Reply *HOLD* — Keep under intensive 6-hourly telemetry watch`,
           `Ref: ${cit} | ${ts}`,
         ].join('\n') + this.formatEnquiryFooter(lang)
       );
     }
 
     if (lang === 'mr') {
-      return `✅ *[AquaSentinel स्थिती सामान्य]* केंद्र *${stCode}*: पाणी पातळी सामान्य (*${depth} m* जमिनीखाली, *${discharge} L/s*). अलर्ट बंद.${this.formatEnquiryFooter(lang)}`;
+      return `✅ *[Jal Netra स्थिती सामान्य]* केंद्र *${stCode}*: पाणी पातळी सामान्य (*${depth} m* जमिनीखाली, *${discharge} L/s*). अलर्ट बंद.${this.formatEnquiryFooter(lang)}`;
     }
     if (lang === 'hi') {
-      return `✅ *[AquaSentinel स्थिति सामान्य]* स्टेशन *${stCode}*: जल स्तर सामान्य (*${depth} m* नीचे, *${discharge} L/s*). अलर्ट समाप्त।${this.formatEnquiryFooter(lang)}`;
+      return `✅ *[Jal Netra स्थिति सामान्य]* स्टेशन *${stCode}*: जल स्तर सामान्य (*${depth} m* नीचे, *${discharge} L/s*). अलर्ट समाप्त।${this.formatEnquiryFooter(lang)}`;
     }
-    return `✅ *[AquaSentinel Normal Baseline]* Station *${stCode}*: Water level healthy at *${depth} m* below ground (*${discharge} L/s*). Alert cleared.${this.formatEnquiryFooter(lang)}`;
+    return `✅ *[Jal Netra Normal Baseline]* Station *${stCode}*: Water level healthy at *${depth} m* below ground (*${discharge} L/s*). Alert cleared.${this.formatEnquiryFooter(lang)}`;
   }
 }

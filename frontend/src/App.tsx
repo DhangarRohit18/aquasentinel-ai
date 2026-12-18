@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
 import { LoginLandingPage } from './components/LoginLandingPage';
 import { FirebaseLiveMonitor } from './components/FirebaseLiveMonitor';
+import { DroughtAlertMonitor } from './components/DroughtAlertMonitor';
+import { GoogleTranslateSync } from './components/GoogleTranslateSync';
 import { useAppStore } from './stores/useAppStore';
 import { fetchAuthConfig, fetchCurrentUser, refreshAccessToken } from './services/api';
 import { OverviewPage } from './features/dashboard/OverviewPage';
@@ -21,6 +23,8 @@ import {
   ReportsPage,
 } from './features/field-operations/FieldMultilingualReportsPages';
 import { AdministrationPage, EvaluationLabPage } from './features/evaluation/EvaluationAndAdminPages';
+import { RealTimeIoTNodePage } from './features/iot/RealTimeIoTNodePage';
+import { AdminDashboardShell } from './features/admin/AdminDashboardShell';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -126,6 +130,8 @@ const ActiveView: React.FC = () => {
       return <ReportsPage />;
     case 'evaluation-lab':
       return <EvaluationLabPage />;
+    case 'realtime-iot':
+      return <RealTimeIoTNodePage />;
     case 'administration':
       return <AdministrationPage />;
     default:
@@ -138,9 +144,13 @@ const AppContent: React.FC = () => {
   if (!user) {
     return <LoginLandingPage />;
   }
+  if (localStorage.getItem('aqua_admin_mode') === '1') {
+    return <AdminDashboardShell />;
+  }
   return (
     <>
       <FirebaseLiveMonitor />
+      <DroughtAlertMonitor />
       <Layout>
         <ActiveView />
       </Layout>
@@ -152,6 +162,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthLifecycleSync />
+      <GoogleTranslateSync />
       <AppContent />
     </QueryClientProvider>
   );

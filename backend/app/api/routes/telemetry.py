@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import RoleName, get_optional_user, require_roles
 from app.db.session import get_db
-from app.models.domain import EvaluationRun, QCEvent, Station, User, ValidatedReading
+from app.models.domain import Alert, EvaluationRun, OfficerTicket, QCEvent, Station, User, ValidatedReading
 from app.schemas.telemetry import StationFivePointAssessment, TelemetryIngestBatchRequest
 from app.services.alerts.multilingual import dispatch_multilingual_alerts
 from app.services.decision_support.crisis_engine import evaluate_crisis_and_generate_alert
@@ -18,6 +18,7 @@ from app.services.governance.workflow import create_or_update_ticket_for_alert
 from app.services.hydrology.analytics import compute_station_hydrology
 from app.services.ingestion.pipeline import ingest_and_qc_batch, parse_csv_rows
 from app.services.policy_rag.rag_engine import PolicyRAGEngine
+from app.services.realtime.sync_hub import emit_policymaker_threshold_alert, emit_sync_event
 
 router = APIRouter(prefix="/telemetry", tags=["Telemetry & Sensor QC"])
 
@@ -44,10 +45,14 @@ def _run_downstream_for_stations(db: Session, qc_out: dict, start_t: float, sour
 
         ticket_info = None
         notifs = []
+        alert_title = crisis.get("alert_title")
+        alert_summary = None
         if crisis["alert_id"]:
             alerts_count += 1
-            from app.models.domain import Alert
             al = db.get(Alert, crisis["alert_id"])
+            if al:
+                alert_title = al.title
+                alert_summary = al.summary_en
             if al and crisis["alert_category"] != "SENSOR_FAULT":
                 tkt = create_or_update_ticket_for_alert(db, station=st, alert=al)
                 tickets_count += 1
@@ -62,12 +67,56 @@ def _run_downstream_for_stations(db: Session, qc_out: dict, start_t: float, sour
                     faults_filtered=five_pt.sensor_fault_count,
                     citations=crisis["policy_citations"],
                 )
+                cur_depth = float(five_pt.latest_valid_depth_m or 0.0)
+                if cur_depth >= st.emergency_threshold_m:
+                    th_label, th_val = "Emergency", st.emergency_threshold_m
+                elif cur_depth >= st.critical_threshold_m:
+                    th_label, th_val = "Critical", st.critical_threshold_m
+                elif cur_depth >= st.warning_threshold_m:
+                    th_label, th_val = "Warning", st.warning_threshold_m
+                else:
+                    th_label, th_val = "Watch", st.watch_threshold_m
+                if cur_depth >= st.warning_threshold_m or crisis["risk_level"] in {"WARNING", "CRITICAL", "EMERGENCY"}:
+                    emit_policymaker_threshold_alert(
+                        station_code=st.station_code,
+                        station_name=st.name,
+                        district=st.district,
+                        taluka=st.taluka,
+                        risk_level=crisis["risk_level"],
+                        observed_depth_m=cur_depth,
+                        threshold_label=th_label,
+                        threshold_value_m=th_val,
+                        faults_filtered=five_pt.sensor_fault_count,
+                        alert_id=al.id,
+                        ticket_code=tkt.ticket_code,
+                        summary=al.summary_en,
+                        notifications=[
+                            {"language_code": n.get("language_code", "en"), "message_text": n.get("message_text", "")}
+                            if isinstance(n, dict)
+                            else {"language_code": n.language_code, "message_text": n.message_text}
+                            for n in notifs
+                        ],
+                    )
+            elif al and crisis["alert_category"] == "SENSOR_FAULT":
+                emit_sync_event(
+                    "SENSOR_SPIKE_QUARANTINED",
+                    actor_role="telemetry_pipeline",
+                    actor_name=source_label,
+                    station_code=st.station_code,
+                    entity_id=al.id,
+                    status="SENSOR_FAULT",
+                    summary=al.summary_en,
+                )
         downstream.append({
             "station_code": st_code,
             "risk_level": crisis["risk_level"],
             "crisis_status": five_pt.crisis_status,
             "alert_id": crisis["alert_id"],
             "alert_category": crisis["alert_category"],
+            "alert_title": alert_title,
+            "alert_summary": alert_summary,
+            "triggered_thresholds": crisis.get("triggered_thresholds", []),
+            "recommended_intervention": crisis.get("recommended_intervention"),
             "ticket": ticket_info,
             "notifications_count": len(notifs),
         })
@@ -89,6 +138,25 @@ def _run_downstream_for_stations(db: Session, qc_out: dict, start_t: float, sour
         )
     )
     db.commit()
+    csv_stations = qc_out.get("csv_stations", qc_out["stations_processed"])
+    if qc_out["stations_processed"]:
+        emit_sync_event(
+            "TELEMETRY_INGESTED",
+            actor_role="telemetry_pipeline",
+            actor_name=source_label,
+            station_code=",".join(qc_out.get("stations_processed", [])[:3]) or None,
+            status=f"{alerts_count}_ALERTS_{tickets_count}_TICKETS",
+            summary=f"Ingested telemetry for {', '.join(qc_out.get('stations_processed', []))} ({qc_out.get('valid_readings', 0)} valid, {qc_out.get('faults_filtered', 0)} faults filtered, {alerts_count} alert(s), {tickets_count} ticket(s))",
+        )
+    elif csv_stations:
+        emit_sync_event(
+            "TELEMETRY_DEDUPLICATED",
+            actor_role="telemetry_pipeline",
+            actor_name=source_label,
+            station_code=",".join(csv_stations[:3]) or None,
+            status="DEDUP_SKIPPED",
+            summary=f"Already ingested {', '.join(csv_stations)} ({qc_out.get('duplicates_skipped_idempotently', 0)} duplicate rows skipped idempotently)",
+        )
     return {"downstream": downstream, "total_latency_ms": latency_ms, "within_60s_sla": latency_ms < 60000.0}
 
 
@@ -149,6 +217,7 @@ async def ingest_csv_file(
 
     csv_stations = qc_out.get("csv_stations", qc_out["stations_processed"])
     persisted_summary = None
+    existing_alerts = []
     if not qc_out["stations_processed"] and csv_stations:
         persisted_rows = db.execute(
             select(ValidatedReading.qc_status, ValidatedReading.fault_type).where(
@@ -164,6 +233,34 @@ async def ingest_csv_file(
             "faults_filtered": fault_c,
             "fault_types": faults_list,
         }
+        alert_rows = db.execute(
+            select(Alert, Station.station_code)
+            .join(Station, Alert.station_id == Station.id)
+            .where(
+                Station.station_code.in_(csv_stations),
+                Alert.status.in_(["OPEN", "ACKNOWLEDGED", "APPROVED", "ESCALATED"]),
+            )
+            .order_by(Alert.triggered_at.desc())
+        ).all()
+        for al_row, sc in alert_rows:
+            tkt_row = db.execute(
+                select(OfficerTicket).where(OfficerTicket.alert_id == al_row.id)
+            ).scalar_one_or_none()
+            existing_alerts.append({
+                "station_code": sc,
+                "alert_id": al_row.id,
+                "alert_category": al_row.alert_category,
+                "risk_level": al_row.risk_level,
+                "status": al_row.status,
+                "alert_title": al_row.title,
+                "alert_summary": al_row.summary_en,
+                "recommended_intervention": al_row.recommended_intervention,
+                "ticket": {
+                    "ticket_id": tkt_row.id,
+                    "ticket_code": tkt_row.ticket_code,
+                    "status": tkt_row.status,
+                } if tkt_row else None,
+            })
 
     return {
         "filename": file.filename,
@@ -175,6 +272,7 @@ async def ingest_csv_file(
         "faults_filtered": qc_out["faults_filtered"],
         "missing_gaps_detected": qc_out["missing_gaps_detected"],
         "persisted_summary": persisted_summary,
+        "existing_alerts": existing_alerts,
         "station_summaries": qc_out["station_summaries"],
         **extra,
     }

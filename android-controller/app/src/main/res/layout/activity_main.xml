@@ -24,7 +24,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="AQUASENTINEL AI · LIVE STAGE CONTROLLER"
+                android:text="JAL NETRA · LIVE STAGE CONTROLLER"
                 android:textColor="#5EEAD4"
                 android:textSize="11sp"
                 android:textStyle="bold"

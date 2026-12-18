@@ -1,0 +1,24 @@
+[
+  {
+    "chatId": "7458133067",
+    "jid": "7458133067",
+    "phone": "7458133067",
+    "lang": "en",
+    "active": true,
+    "createdAt": "2026-12-18T17:47:00.396Z",
+    "username": null,
+    "name": "Hemant Bhoyar",
+    "updatedAt": "2026-12-18T18:00:29.231Z"
+  },
+  {
+    "chatId": "6611447720",
+    "jid": "6611447720",
+    "phone": "6611447720",
+    "lang": "en",
+    "active": true,
+    "createdAt": "2026-12-18T17:58:13.670Z",
+    "username": "rohitt111",
+    "name": "Rohit",
+    "updatedAt": "2026-12-18T17:58:13.670Z"
+  }
+]

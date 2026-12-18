@@ -11,9 +11,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { UploadCloud } from 'lucide-react';
+import { AlertTriangle, ExternalLink, ShieldAlert, UploadCloud } from 'lucide-react';
 import { formatFaultType, formatSensorHealth, formatTrend } from '../../utils/labels';
 import { tr } from '../../utils/i18n';
+import { alarmAudio } from '../../services/alarmAudio';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
 import type { StationSummary } from '../../types';
@@ -43,20 +44,43 @@ export const StationSelectorBar: React.FC = () => {
 
 export const DwlrMonitoringPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { selectedStationCode, setSelectedStationCode, user, uiLang } = useAppStore();
+  const { selectedStationCode, setSelectedStationCode, setActivePage, user, uiLang } = useAppStore();
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [ingestResult, setIngestResult] = useState<any>(null);
   const [ingestErr, setIngestErr] = useState<string | null>(null);
-  const [tableFilter, setTableFilter] = useState<'all' | 'faults'>('all');
+  const [tableFilter, setTableFilter] = useState<'all' | 'faults' | 'depletion'>('all');
 
   const { data: readings } = useQuery({
     queryKey: ['validated-readings', selectedStationCode],
     queryFn: () => apiFetch(`/telemetry/validated-readings?station_code=${selectedStationCode}&limit=120`),
   });
 
+  const { data: allAlerts } = useQuery<any[]>({
+    queryKey: ['alerts'],
+    queryFn: () => apiFetch('/governance/alerts'),
+  });
+
   const allReadings = readings || [];
   const faultReadings = allReadings.filter((r: any) => r.qc_status !== 'VALID');
-  const displayedReadings = tableFilter === 'faults' ? faultReadings : allReadings;
+  const depletionReadings = allReadings.filter(
+    (r: any) => r.qc_status === 'VALID' && (r.depletion_score ?? 0) >= 0.65
+  );
+  const displayedReadings =
+    tableFilter === 'faults'
+      ? faultReadings
+      : tableFilter === 'depletion'
+        ? depletionReadings
+        : allReadings;
+
+  const activeStationAlerts = useMemo(
+    () =>
+      (allAlerts || []).filter(
+        (a: any) =>
+          a.station_code === selectedStationCode &&
+          !['CLOSED', 'RESOLVED'].includes(a.status)
+      ),
+    [allAlerts, selectedStationCode]
+  );
 
   const csvMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -74,10 +98,26 @@ export const DwlrMonitoringPage: React.FC = () => {
       if (targetStation) {
         setSelectedStationCode(targetStation);
       }
+      const freshBreach = (res?.downstream || []).find(
+        (d: any) =>
+          d?.alert_id &&
+          d?.alert_category !== 'SENSOR_FAULT' &&
+          ['WARNING', 'CRITICAL', 'EMERGENCY'].includes(d?.risk_level)
+      );
+      if (freshBreach) {
+        void alarmAudio.startAlarmBeep(`alert_${freshBreach.alert_id}`);
+      }
       queryClient.invalidateQueries();
     },
     onError: (e: any) => setIngestErr(e.message),
   });
+
+  const ingestAlertsToShow: any[] = useMemo(() => {
+    if (!ingestResult) return [];
+    const fresh = (ingestResult.downstream || []).filter((d: any) => d?.alert_id);
+    if (fresh.length > 0) return fresh;
+    return ingestResult.existing_alerts || [];
+  }, [ingestResult]);
 
   return (
     <div className="space-y-5">
@@ -141,15 +181,118 @@ export const DwlrMonitoringPage: React.FC = () => {
             )}
           </div>
         )}
+        {ingestAlertsToShow.length > 0 && (
+          <div className="space-y-2">
+            {ingestAlertsToShow.map((al: any) => {
+              const isSensorFault = al.alert_category === 'SENSOR_FAULT';
+              return (
+                <div
+                  key={al.alert_id || al.station_code}
+                  className={`p-3 rounded-lg border text-xs flex flex-wrap items-start justify-between gap-3 ${
+                    isSensorFault
+                      ? 'bg-amber-50 border-amber-300 text-amber-950'
+                      : 'bg-red-50 border-red-300 text-red-950'
+                  }`}
+                >
+                  <div className="space-y-1 flex-1 min-w-[240px]">
+                    <div className="flex items-center gap-1.5 font-bold">
+                      {isSensorFault ? (
+                        <ShieldAlert className="h-4 w-4 text-amber-700 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+                      )}
+                      <span>
+                        {al.alert_title ||
+                          (isSensorFault
+                            ? `[SENSOR SPIKE ALERT] Fault Quarantined at ${al.station_code}`
+                            : `[${al.risk_level || 'CRITICAL'}] Water-Level Breach Alert at ${al.station_code}`)}
+                      </span>
+                    </div>
+                    {(al.alert_summary || al.recommended_intervention) && (
+                      <p className="text-[11px] leading-relaxed opacity-90">
+                        {al.alert_summary || al.recommended_intervention}
+                      </p>
+                    )}
+                    {al.ticket?.ticket_code && (
+                      <div className="text-[11px] font-semibold">
+                        Field Ticket: <span className="font-mono">{al.ticket.ticket_code}</span> ({al.ticket.status})
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => setActivePage(user?.role === 'field_officer' ? 'field-operations' : 'crisis-command')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] font-semibold shrink-0 ${
+                      isSensorFault
+                        ? 'bg-amber-700 text-white hover:bg-amber-800'
+                        : 'bg-red-600 text-white hover:bg-red-700'
+                    }`}
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    {user?.role === 'field_officer' ? 'Open Field Ticket' : 'Open Crisis Alert'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
+
+      {/* Active Station Alerts (always visible when selected station has open breach / sensor spike alerts) */}
+      {ingestAlertsToShow.length === 0 && activeStationAlerts.length > 0 && (
+        <div className="space-y-2">
+          {activeStationAlerts.map((al: any) => {
+            const isSensorFault = al.alert_category === 'SENSOR_FAULT';
+            return (
+              <div
+                key={al.id}
+                className={`p-3 rounded-lg border text-xs flex flex-wrap items-start justify-between gap-3 ${
+                  isSensorFault
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-red-50 border-red-300 text-red-950'
+                }`}
+              >
+                <div className="space-y-0.5 flex-1 min-w-[240px]">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    {isSensorFault ? (
+                      <ShieldAlert className="h-4 w-4 text-amber-700 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+                    )}
+                    <span>{al.title}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-white/80 border border-current/20 text-[10px]">
+                      {al.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] opacity-90">{al.summary_en}</p>
+                </div>
+                <button
+                  onClick={() => setActivePage(user?.role === 'field_officer' ? 'field-operations' : 'crisis-command')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] font-semibold shrink-0 ${
+                    isSensorFault
+                      ? 'bg-amber-700 text-white hover:bg-amber-800'
+                      : 'bg-red-600 text-white hover:bg-red-700'
+                  }`}
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  View Alert
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Readings Table */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="font-semibold text-[#0F2942]">
             {selectedStationCode} Telemetry ({allReadings.length} shown ·{' '}
-            <span className={faultReadings.length > 0 ? 'text-red-700' : 'text-teal-700'}>
-              {faultReadings.length} Quarantined Faults
+            <span className={faultReadings.length > 0 ? 'text-amber-700' : 'text-teal-700'}>
+              {faultReadings.length} Sensor Faults
+            </span>{' '}
+            ·{' '}
+            <span className={depletionReadings.length > 0 ? 'text-red-700' : 'text-slate-600'}>
+              {depletionReadings.length} Real Depletion
             </span>
             )
           </div>
@@ -162,9 +305,15 @@ export const DwlrMonitoringPage: React.FC = () => {
             </button>
             <button
               onClick={() => setTableFilter('faults')}
-              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'faults' ? 'bg-red-600 text-white' : 'text-slate-600'}`}
+              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'faults' ? 'bg-amber-600 text-white' : 'text-slate-600'}`}
             >
-              Faults Quarantined Only ({faultReadings.length})
+              Sensor Faults ({faultReadings.length})
+            </button>
+            <button
+              onClick={() => setTableFilter('depletion')}
+              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'depletion' ? 'bg-red-600 text-white' : 'text-slate-600'}`}
+            >
+              Real Depletion ({depletionReadings.length})
             </button>
           </div>
         </div>
@@ -182,25 +331,46 @@ export const DwlrMonitoringPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {displayedReadings.map((r: any) => (
-                <tr key={r.id} className={r.qc_status !== 'VALID' ? 'bg-red-50/70' : ''}>
-                  <td className="px-4 py-2 tabular-nums">{r.timestamp.slice(0, 19).replace('T', ' ')}</td>
-                  <td className="px-4 py-2 tabular-nums">{r.raw_value_m_bgl ?? '—'}</td>
-                  <td className="px-4 py-2 tabular-nums font-medium">{r.validated_value_m_bgl ?? 'Removed'}</td>
-                  <td className="px-4 py-2">
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                        r.qc_status === 'VALID' ? 'bg-teal-50 text-teal-700' : 'bg-red-100 text-red-800'
+              {displayedReadings.map((r: any) => {
+                const isSensorFault = r.qc_status !== 'VALID';
+                const isRealDepletion = !isSensorFault && (r.depletion_score ?? 0) >= 0.65;
+                return (
+                  <tr
+                    key={r.id}
+                    className={isSensorFault ? 'bg-amber-50/75' : isRealDepletion ? 'bg-red-50/70' : ''}
+                  >
+                    <td className="px-4 py-2 tabular-nums">{r.timestamp.slice(0, 19).replace('T', ' ')}</td>
+                    <td className="px-4 py-2 tabular-nums">{r.raw_value_m_bgl ?? '—'}</td>
+                    <td className="px-4 py-2 tabular-nums font-medium">{r.validated_value_m_bgl ?? 'Removed'}</td>
+                    <td className="px-4 py-2">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                          isSensorFault
+                            ? 'bg-amber-100 text-amber-900'
+                            : isRealDepletion
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-teal-50 text-teal-700'
+                        }`}
+                      >
+                        {isRealDepletion ? 'REAL BREACH' : r.qc_status}
+                      </span>
+                    </td>
+                    <td
+                      className={`px-4 py-2 font-medium ${
+                        isSensorFault ? 'text-amber-900' : isRealDepletion ? 'text-red-700' : ''
                       }`}
                     >
-                      {r.qc_status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 font-medium">{formatFaultType(r.fault_type)}</td>
-                  <td className="px-4 py-2 tabular-nums">{r.sensor_fault_score}</td>
-                  <td className="px-4 py-2 tabular-nums">{r.depletion_score}</td>
-                </tr>
-              ))}
+                      {isSensorFault
+                        ? `${formatFaultType(r.fault_type)} (Sensor Fault)`
+                        : isRealDepletion
+                          ? 'Genuine Depletion Fault'
+                          : formatFaultType(r.fault_type)}
+                    </td>
+                    <td className="px-4 py-2 tabular-nums">{r.sensor_fault_score}</td>
+                    <td className="px-4 py-2 tabular-nums">{r.depletion_score}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

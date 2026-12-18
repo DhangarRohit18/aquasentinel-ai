@@ -1,7 +1,8 @@
-"""Multilingual Crisis Alert Engine with Bhashini API adapter & deterministic EN/MR/HI offline fallback."""
+"""Multilingual Crisis Alert Engine with Bhashini API, Google Translate API, & deterministic EN/MR/HI fallback."""
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import threading
 from typing import Any, Dict, List, Optional
@@ -41,6 +42,165 @@ SUPPORTED_LANGUAGES: List[Dict[str, str]] = [
 
 LANG_NAME_MAP = {item["code"]: item["name"] for item in SUPPORTED_LANGUAGES}
 
+# Verified Google Translate API language codes across India's 22+ scheduled languages
+GOOGLE_LANG_CODE_MAP: Dict[str, str] = {
+    "en": "en",
+    "mr": "mr",
+    "hi": "hi",
+    "gu": "gu",
+    "ta": "ta",
+    "te": "te",
+    "kn": "kn",
+    "ml": "ml",
+    "bn": "bn",
+    "or": "or",
+    "pa": "pa",
+    "as": "as",
+    "ur": "ur",
+    "ks": "ur",
+    "kok": "gom",
+    "mai": "mai",
+    "mni": "mni-Mtei",
+    "ne": "ne",
+    "sa": "sa",
+    "sat": "sat",
+    "sd": "sd",
+    "doi": "doi",
+    "brx": "hi",
+}
+
+_TRANSLATION_CACHE: Dict[tuple[str, str], str] = {}
+_CACHE_LOCK = threading.Lock()
+_GTX_CLIENT: Optional[httpx.Client] = None
+
+
+def _get_gtx_client() -> httpx.Client:
+    global _GTX_CLIENT
+    if _GTX_CLIENT is None:
+        _GTX_CLIENT = httpx.Client(
+            timeout=4.5,
+            limits=httpx.Limits(max_connections=12, max_keepalive_connections=8),
+        )
+    return _GTX_CLIENT
+
+
+def _try_google_translate(text_en: str, target_lang: str, source_lang: str = "en") -> tuple[Optional[str], str]:
+    """Translate text via Google Cloud Translation v2 (if key set) or Google Translate GTX API."""
+    clean = (text_en or "").strip()
+    if not clean or target_lang == source_lang or target_lang not in GOOGLE_LANG_CODE_MAP:
+        return text_en, "native"
+
+    gt_target = GOOGLE_LANG_CODE_MAP[target_lang]
+    cache_key = (gt_target, clean)
+    with _CACHE_LOCK:
+        cached = _TRANSLATION_CACHE.get(cache_key)
+    if cached is not None:
+        return cached, "cache"
+
+    settings = get_settings()
+    client = _get_gtx_client()
+
+    # Path A: Official Google Cloud Translation v2 if API key is configured
+    if settings.GOOGLE_TRANSLATE_API_KEY:
+        try:
+            resp = client.post(
+                "https://translation.googleapis.com/language/translate/v2",
+                params={"key": settings.GOOGLE_TRANSLATE_API_KEY},
+                json={"q": clean, "source": source_lang, "target": gt_target, "format": "text"},
+            )
+            if resp.status_code == 200:
+                translated = resp.json()["data"]["translations"][0]["translatedText"]
+                with _CACHE_LOCK:
+                    _TRANSLATION_CACHE[cache_key] = translated
+                return translated, "google_cloud_v2"
+        except Exception:
+            pass
+
+    # Path B: Google Translate HTTPS endpoint (zero-key default)
+    try:
+        resp = client.get(
+            "https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": source_lang, "tl": gt_target, "dt": "t", "q": clean},
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, list) and data and isinstance(data[0], list):
+                translated = "".join(seg[0] for seg in data[0] if isinstance(seg, list) and seg and seg[0])
+                if translated:
+                    with _CACHE_LOCK:
+                        _TRANSLATION_CACHE[cache_key] = translated
+                    return translated, "google_translate_api"
+    except Exception:
+        pass
+
+    return None, "offline_fallback"
+
+
+def translate_texts_batch(
+    texts: List[str],
+    target_lang: str,
+    *,
+    source_lang: str = "en",
+) -> Dict[str, Any]:
+    """Translate a batch of UI/alert strings into target_lang cleanly using Google Translate API + cache."""
+    unique_texts: List[str] = []
+    seen: set[str] = set()
+    for t in texts:
+        s = str(t or "").strip()
+        if s and s not in seen and len(s) <= 1200:
+            seen.add(s)
+            unique_texts.append(s)
+
+    if not unique_texts or target_lang == source_lang or target_lang not in GOOGLE_LANG_CODE_MAP:
+        return {
+            "target_lang": target_lang,
+            "provider": "native_english" if target_lang == "en" else "unsupported_fallback",
+            "translations": {t: t for t in unique_texts},
+            "cached_hits": len(unique_texts),
+            "api_calls": 0,
+        }
+
+    gt_target = GOOGLE_LANG_CODE_MAP[target_lang]
+    translations: Dict[str, str] = {}
+    to_fetch: List[str] = []
+    cached_hits = 0
+
+    with _CACHE_LOCK:
+        for t in unique_texts:
+            hit = _TRANSLATION_CACHE.get((gt_target, t))
+            if hit is not None:
+                translations[t] = hit
+                cached_hits += 1
+            else:
+                to_fetch.append(t)
+
+    provider_used = "cache" if cached_hits and not to_fetch else "google_translate_api"
+    api_calls = 0
+
+    if to_fetch:
+        def _worker(src: str) -> tuple[str, Optional[str], str]:
+            out, prov = _try_google_translate(src, target_lang, source_lang=source_lang)
+            return src, out, prov
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for src, out, prov in pool.map(_worker, to_fetch):
+                api_calls += 1
+                if out:
+                    translations[src] = out
+                    if prov != "cache":
+                        provider_used = prov
+                else:
+                    translations[src] = src
+                    provider_used = "offline_fallback"
+
+    return {
+        "target_lang": target_lang,
+        "provider": provider_used,
+        "translations": translations,
+        "cached_hits": cached_hits,
+        "api_calls": api_calls,
+    }
+
 
 def _render_offline_template(
     *,
@@ -64,7 +224,7 @@ def _render_offline_template(
 
     if lang == "mr":
         msg = (
-            f"[AquaSentinel संकट सूचना | स्तर: {risk_level}] केंद्र {station_code} ({station_name}, तालुका {taluka}, जिल्हा {district}): "
+            f"[Jal Netra संकट सूचना | स्तर: {risk_level}] केंद्र {station_code} ({station_name}, तालुका {taluka}, जिल्हा {district}): "
             f"सत्यापित भूजल पातळी {depth_m:.2f} m_bgl पर्यंत खालावली आहे ({faults_filtered} सदोष सेन्सर नोंदी वगळल्या). "
             f"अंदाज: 7d={f7}, 1m={f1m}, 6m={f6m}. "
             f"तात्काळ कार्यवाही: उपसा नियंत्रण, सूक्ष्म सिंचन व पाझर तलाव/रिचार्ज शाफ्ट तपासणी सुरू करा. संदर्भ: {citation_ref}."
@@ -73,7 +233,7 @@ def _render_offline_template(
 
     if lang == "hi":
         msg = (
-            f"[AquaSentinel संकट चेतावनी | स्तर: {risk_level}] स्टेशन {station_code} ({station_name}, तालुका {taluka}, जिला {district}): "
+            f"[Jal Netra संकट चेतावनी | स्तर: {risk_level}] स्टेशन {station_code} ({station_name}, तालुका {taluka}, जिला {district}): "
             f"सत्यापित भूजल स्तर {depth_m:.2f} m_bgl पर पहुंच गया है ({faults_filtered} सेंसर त्रुटियाँ अलग की गईं). "
             f"पूर्वानुमान: 7d={f7}, 1m={f1m}, 6m={f6m}. "
             f"अनुशंसित कार्रवाई: भूजल निकासी पर नियंत्रण, सूक्ष्म सिंचाई और रिचार्ज संरचनाओं का निरीक्षण करें। संदर्भ: {citation_ref}."
@@ -82,7 +242,7 @@ def _render_offline_template(
 
     # English or deterministic English fallback for offline mode
     msg = (
-        f"[AquaSentinel Crisis Alert | Severity: {risk_level}] Station {station_code} ({station_name}, {taluka}, {district}): "
+        f"[Jal Netra Crisis Alert | Severity: {risk_level}] Station {station_code} ({station_name}, {taluka}, {district}): "
         f"Verified groundwater depth breached threshold at {depth_m:.2f} m_bgl ({faults_filtered} sensor fault(s) filtered). "
         f"Forecasts: 7d={f7}, 1m={f1m}, 6m={f6m}. "
         f"Action: Enforce extraction moderation, micro-irrigation, and aquifer recharge inspection. Policy Ref: {citation_ref}."
@@ -183,15 +343,25 @@ def dispatch_multilingual_alerts(
                 if api_txt:
                     msg_text = api_txt
                     provider = "bhashini_api"
+                else:
+                    g_txt, g_prov = _try_google_translate(en_msg, lang)
+                    if g_txt:
+                        msg_text = g_txt
+                        provider = g_prov
         else:
             api_txt = _try_bhashini_translate(en_msg, lang) if allow_external_bhashini else None
             if api_txt:
                 msg_text = api_txt
                 provider = "bhashini_api"
             else:
-                msg_text = f"[Fallback EN for {lang_name} ({lang})] {en_msg}"
-                provider = "offline_english_fallback"
-                status = "FALLBACK_ENGLISH"
+                g_txt, g_prov = _try_google_translate(en_msg, lang) if allow_external_bhashini else (None, "offline")
+                if g_txt:
+                    msg_text = g_txt
+                    provider = g_prov
+                else:
+                    msg_text = f"[Fallback EN for {lang_name} ({lang})] {en_msg}"
+                    provider = "offline_english_fallback"
+                    status = "FALLBACK_ENGLISH"
 
         notif = Notification(
             alert_id=alert.id,

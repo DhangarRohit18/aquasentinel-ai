@@ -5,13 +5,14 @@ from pathlib import Path
 from typing import List, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import RoleName, get_current_user, require_roles
+from app.core.security import RoleName, decode_token, get_current_user, require_roles
+from app.services.realtime.sync_hub import emit_sync_event, sync_manager
 from app.db.session import get_db
 from app.models.domain import (
     Alert,
@@ -24,7 +25,11 @@ from app.models.domain import (
     User,
     ValidatedReading,
 )
-from app.services.alerts.multilingual import SUPPORTED_LANGUAGES, dispatch_multilingual_alerts
+from app.services.alerts.multilingual import (
+    SUPPORTED_LANGUAGES,
+    dispatch_multilingual_alerts,
+    translate_texts_batch,
+)
 from app.services.decision_support.policymaker_brief import list_interventions_with_monitoring
 from app.services.governance.workflow import (
     acknowledge_alert,
@@ -83,6 +88,12 @@ class SendMultilingualRequest(BaseModel):
     alert_id: str
     languages: List[str] = Field(default_factory=lambda: ["en", "mr", "hi"])
     use_external_bhashini: bool = False
+
+
+class TranslateBatchRequest(BaseModel):
+    target_lang: str = Field(..., min_length=2, max_length=12)
+    texts: List[str] = Field(default_factory=list)
+    source_lang: str = "en"
 
 
 class CreateInterventionRequest(BaseModel):
@@ -174,6 +185,15 @@ def approve_alert(
     try:
         res = approve_alert_and_intervention(db, alert_id=alert_id, user=current_user, intervention_notes=payload.intervention_notes)
         db.commit()
+        emit_sync_event(
+            "ALERT_APPROVED",
+            actor_role=current_user.role.name if current_user.role else "policymaker",
+            actor_name=current_user.full_name,
+            station_code=res.get("station_code"),
+            entity_id=alert_id,
+            status=res.get("status"),
+            summary=f"{current_user.full_name} approved alert & dispatched {res.get('ticket_code') or 'intervention'}",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -189,6 +209,14 @@ def acknowledge_alert_endpoint(
     try:
         res = acknowledge_alert(db, alert_id=alert_id, actor=current_user, notes=payload.notes)
         db.commit()
+        emit_sync_event(
+            "ALERT_ACKNOWLEDGED",
+            actor_role=current_user.role.name if current_user.role else "water_manager",
+            actor_name=current_user.full_name,
+            entity_id=alert_id,
+            status=res.get("status"),
+            summary=f"{current_user.full_name} acknowledged crisis alert",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -211,6 +239,14 @@ def verify_alert_endpoint(
             dispatch_ticket=payload.dispatch_ticket,
         )
         db.commit()
+        emit_sync_event(
+            "ALERT_VERIFIED",
+            actor_role=current_user.role.name if current_user.role else "water_manager",
+            actor_name=current_user.full_name,
+            entity_id=alert_id,
+            status=res.get("status"),
+            summary=f"Alert verified as {res.get('verification_outcome')}{' · Ticket ' + res['ticket_code'] if res.get('ticket_code') else ''}",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -232,6 +268,15 @@ def dispatch_station_ticket_endpoint(
             risk_level=payload.risk_level,
         )
         db.commit()
+        emit_sync_event(
+            "TICKET_DISPATCHED",
+            actor_role=current_user.role.name if current_user.role else "water_manager",
+            actor_name=current_user.full_name,
+            station_code=payload.station_code,
+            entity_id=tkt.id,
+            status=tkt.status,
+            summary=f"Dispatched inspection {tkt.ticket_code} at {payload.station_code} ({tkt.status})",
+        )
         return {"ticket_id": tkt.id, "ticket_code": tkt.ticket_code, "status": tkt.status}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -253,6 +298,14 @@ def escalate_ticket_endpoint(
             new_risk_level=payload.new_risk_level,
         )
         db.commit()
+        emit_sync_event(
+            "TICKET_ESCALATED",
+            actor_role=current_user.role.name if current_user.role else "water_manager",
+            actor_name=current_user.full_name,
+            entity_id=ticket_id,
+            status=res.get("risk_level"),
+            summary=f"Escalated {res.get('ticket_code')} to {res.get('risk_level')} priority",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -273,6 +326,15 @@ def create_ticket_endpoint(
         raise HTTPException(status_code=404, detail="Station not found")
     tkt = create_or_update_ticket_for_alert(db, station=st, alert=al, assigned_officer_id=officer_id, actor_user_id=current_user.id)
     db.commit()
+    emit_sync_event(
+        "TICKET_DISPATCHED",
+        actor_role=current_user.role.name if current_user.role else "water_manager",
+        actor_name=current_user.full_name,
+        station_code=st.station_code,
+        entity_id=tkt.id,
+        status=tkt.status,
+        summary=f"Created field ticket {tkt.ticket_code} for {st.station_code}",
+    )
     return {"ticket_id": tkt.id, "ticket_code": tkt.ticket_code, "status": tkt.status}
 
 
@@ -367,7 +429,17 @@ def assign_ticket_endpoint(
     try:
         tkt = assign_ticket(db, ticket_id=ticket_id, officer_id=payload.officer_id, actor=current_user)
         db.commit()
-        return {"ticket_id": tkt.id, "status": tkt.status, "assigned_officer_id": tkt.assigned_officer_id}
+        st = db.get(Station, tkt.station_id)
+        emit_sync_event(
+            "TICKET_ASSIGNED",
+            actor_role=current_user.role.name if current_user.role else "water_manager",
+            actor_name=current_user.full_name,
+            station_code=st.station_code if st else None,
+            entity_id=tkt.id,
+            status=tkt.status,
+            summary=f"Assigned {tkt.ticket_code} to field officer ({st.station_code if st else 'station'})",
+        )
+        return {"ticket_id": tkt.id, "ticket_code": tkt.ticket_code, "status": tkt.status, "assigned_officer_id": tkt.assigned_officer_id}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -396,7 +468,18 @@ def submit_field_report_endpoint(
             inspection_timestamp=payload.inspection_timestamp,
         )
         db.commit()
-        return {"report_id": rep.id, "ticket_id": ticket_id, "supervisor_status": rep.supervisor_status}
+        tkt = db.get(OfficerTicket, ticket_id)
+        st = db.get(Station, tkt.station_id) if tkt else None
+        emit_sync_event(
+            "FIELD_REPORT_SUBMITTED",
+            actor_role=current_user.role.name if current_user.role else "field_officer",
+            actor_name=current_user.full_name,
+            station_code=st.station_code if st else None,
+            entity_id=ticket_id,
+            status=rep.supervisor_status,
+            summary=f"{current_user.full_name} submitted geo-tagged inspection report for {tkt.ticket_code if tkt else ticket_id[:8]}",
+        )
+        return {"report_id": rep.id, "ticket_id": ticket_id, "ticket_code": tkt.ticket_code if tkt else None, "supervisor_status": rep.supervisor_status}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -417,6 +500,16 @@ def update_ticket_status_endpoint(
             notes=payload.notes,
         )
         db.commit()
+        st = db.get(Station, tkt.station_id)
+        emit_sync_event(
+            "TICKET_STATUS_UPDATED",
+            actor_role=current_user.role.name if current_user.role else "field_officer",
+            actor_name=current_user.full_name,
+            station_code=st.station_code if st else None,
+            entity_id=tkt.id,
+            status=tkt.status,
+            summary=f"{current_user.full_name} moved {tkt.ticket_code} → {tkt.status}",
+        )
         return {"ticket_id": tkt.id, "ticket_code": tkt.ticket_code, "status": tkt.status}
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))
@@ -433,6 +526,14 @@ def sync_offline_report_endpoint(
     try:
         res = sync_offline_field_report(db, report_id=report_id, actor=current_user)
         db.commit()
+        emit_sync_event(
+            "OFFLINE_REPORT_SYNCED",
+            actor_role=current_user.role.name if current_user.role else "field_officer",
+            actor_name=current_user.full_name,
+            entity_id=report_id,
+            status="SYNCED",
+            summary=f"{current_user.full_name} synced offline inspection report {report_id[:8]}",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -482,6 +583,14 @@ def verify_report_endpoint(
             extraction_reduction_achieved_pct=payload.extraction_reduction_achieved_pct,
         )
         db.commit()
+        emit_sync_event(
+            "REPORT_VERIFIED",
+            actor_role=current_user.role.name if current_user.role else "water_manager",
+            actor_name=current_user.full_name,
+            entity_id=report_id,
+            status=res.get("ticket_status"),
+            summary=f"Supervisor verified report ({res.get('report_status')} · Ticket {res.get('ticket_status')})",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -490,6 +599,15 @@ def verify_report_endpoint(
 @router.get("/languages")
 def list_supported_languages():
     return {"count": len(SUPPORTED_LANGUAGES), "languages": SUPPORTED_LANGUAGES}
+
+
+@router.post("/translate")
+def translate_ui_batch(payload: TranslateBatchRequest):
+    return translate_texts_batch(
+        payload.texts[:120],
+        target_lang=payload.target_lang,
+        source_lang=payload.source_lang,
+    )
 
 
 @router.get("/notifications")
@@ -594,6 +712,15 @@ def create_intervention_endpoint(
             dispatch_ticket=payload.dispatch_ticket,
         )
         db.commit()
+        emit_sync_event(
+            "INTERVENTION_APPROVED",
+            actor_role=current_user.role.name if current_user.role else "policymaker",
+            actor_name=current_user.full_name,
+            station_code=payload.station_code,
+            entity_id=res.get("intervention_id"),
+            status=res.get("status"),
+            summary=f"{current_user.full_name} {res.get('status', 'APPROVED')} intervention for {payload.station_code}{(' · Ticket ' + res['ticket_code']) if res.get('ticket_code') else ''}",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -615,6 +742,32 @@ def update_intervention_status_endpoint(
             notes=payload.notes,
         )
         db.commit()
+        emit_sync_event(
+            "INTERVENTION_UPDATED",
+            actor_role=current_user.role.name if current_user.role else "policymaker",
+            actor_name=current_user.full_name,
+            entity_id=intervention_id,
+            status=res.get("status"),
+            summary=f"Intervention {intervention_id[:8]} → {res.get('status')}",
+        )
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.websocket("/ws/sync")
+async def websocket_cross_dashboard_sync(websocket: WebSocket, token: Optional[str] = Query(default=None)):
+    if token:
+        try:
+            decode_token(token, expected_type="access")
+        except Exception:
+            await websocket.close(code=1008)
+            return
+    await sync_manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        sync_manager.disconnect(websocket)
+    except Exception:
+        sync_manager.disconnect(websocket)

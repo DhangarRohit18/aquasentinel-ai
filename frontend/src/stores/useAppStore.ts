@@ -13,6 +13,7 @@ interface AppState {
   activePage: NavPageId;
   selectedStationCode: string;
   uiLang: UiLang;
+  isTranslating: boolean;
   setAuth: (token: string, user: AuthUser, refreshToken?: string | null, expiresInSec?: number) => void;
   clearAuth: (notice?: string | null) => void;
   setAuthConfig: (cfg: AuthConfig) => void;
@@ -22,6 +23,7 @@ interface AppState {
   setActivePage: (page: NavPageId) => void;
   setSelectedStationCode: (code: string) => void;
   setUiLang: (lang: UiLang) => void;
+  setIsTranslating: (v: boolean) => void;
 }
 
 function readJsonUser(): AuthUser | null {
@@ -45,7 +47,7 @@ function readExpiresAt(): number | null {
 const storedToken = typeof window !== 'undefined' ? localStorage.getItem('aqua_token') : null;
 const storedRefresh = typeof window !== 'undefined' ? localStorage.getItem('aqua_refresh_token') : null;
 const rawLang = typeof window !== 'undefined' ? localStorage.getItem('aqua_ui_lang') : null;
-const storedLang: UiLang = rawLang === 'mr' || rawLang === 'hi' ? rawLang : 'en';
+const storedLang: UiLang = rawLang && rawLang.length >= 2 && rawLang.length <= 8 ? rawLang : 'en';
 
 export const useAppStore = create<AppState>((set) => ({
   token: storedToken,
@@ -58,6 +60,7 @@ export const useAppStore = create<AppState>((set) => ({
   activePage: 'overview',
   selectedStationCode: 'NGP-NAG-01',
   uiLang: storedLang,
+  isTranslating: false,
   setAuth: (token, user, refreshToken, expiresInSec) => {
     localStorage.setItem('aqua_token', token);
     localStorage.setItem('aqua_user', JSON.stringify(user));
@@ -102,4 +105,5 @@ export const useAppStore = create<AppState>((set) => ({
     }
     set({ uiLang });
   },
+  setIsTranslating: (isTranslating) => set({ isTranslating }),
 }));

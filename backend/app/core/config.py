@@ -1,6 +1,7 @@
 """Application configuration for AquaSentinel AI."""
 
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import List
 
@@ -9,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Project paths (resolved relative to aquasentinel-ai/ root)
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_DIR.parent
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
 
 class Settings(BaseSettings):
@@ -18,7 +20,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "AquaSentinel AI"
+    APP_NAME: str = "Jal Netra"
     APP_VERSION: str = "1.0.0"
     APP_ENV: str = "development"
     SECRET_KEY: str = "aquasentinel-dev-secret-change-in-production-64bytes-minimum-key"
@@ -30,26 +32,38 @@ class Settings(BaseSettings):
     LOGIN_LOCKOUT_SECONDS: int = 300
     ENABLE_DEV_QUICK_LOGIN: bool | None = None
 
-    # Database: PostgreSQL/TimescaleDB in Docker or local SQLite fallback
-    DATABASE_URL: str = f"sqlite:///{(PROJECT_ROOT / 'data' / 'aquasentinel.db').as_posix()}"
+    # Database: PostgreSQL/TimescaleDB in Docker, /tmp SQLite on Vercel, or local SQLite fallback
+    DATABASE_URL: str = (
+        "sqlite:////tmp/aquasentinel.db"
+        if IS_VERCEL
+        else f"sqlite:///{(PROJECT_ROOT / 'data' / 'aquasentinel.db').as_posix()}"
+    )
 
     # Redis & Celery (optional in local mode)
     REDIS_URL: str = "redis://localhost:6379/0"
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
 
-    # Storage paths
-    DATA_DIR: Path = PROJECT_ROOT / "data"
+    # Storage paths (/tmp for writable outputs on read-only Vercel serverless filesystem)
+    DATA_DIR: Path = Path("/tmp/aquasentinel_data") if IS_VERCEL else (PROJECT_ROOT / "data")
+    STATIC_DATA_DIR: Path = PROJECT_ROOT / "data"
     MODELS_DIR: Path = PROJECT_ROOT / "models"
     POLICY_DOCS_DIR: Path = PROJECT_ROOT / "policy_documents"
-    CHROMA_PERSIST_DIR: Path = PROJECT_ROOT / "data" / "chroma_policy_index"
+    CHROMA_PERSIST_DIR: Path = (
+        Path("/tmp/aquasentinel_data/chroma_policy_index")
+        if IS_VERCEL
+        else (PROJECT_ROOT / "data" / "chroma_policy_index")
+    )
 
     # Optional external APIs (never mandatory for 60s live evaluation)
     BHASHINI_API_KEY: str = ""
     BHASHINI_USER_ID: str = ""
     BHASHINI_PIPELINE_ID: str = ""
     BHASHINI_API_URL: str = "https://dhruva-api.bhashini.gov.in/services/inference/pipeline"
+    GOOGLE_TRANSLATE_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
+    FIREBASE_DATABASE_URL: str = "https://hackkumbh-default-rtdb.firebaseio.com"
+    FIREBASE_REALTIME_SYNC_ENABLED: bool = True
 
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
 
@@ -67,13 +81,26 @@ class Settings(BaseSettings):
             return bool(self.ENABLE_DEV_QUICK_LOGIN)
         return self.APP_ENV.lower() in {"development", "dev", "local"}
 
+    def data_file(self, *parts: str) -> Path:
+        """Resolve a data path from writable DATA_DIR if created there, else bundled STATIC_DATA_DIR."""
+        writable = self.DATA_DIR.joinpath(*parts)
+        if writable.exists():
+            return writable
+        return self.STATIC_DATA_DIR.joinpath(*parts)
+
 
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
-    s.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    (s.DATA_DIR / "uploads").mkdir(parents=True, exist_ok=True)
-    (s.DATA_DIR / "exports").mkdir(parents=True, exist_ok=True)
-    (s.DATA_DIR / "field_photos").mkdir(parents=True, exist_ok=True)
-    s.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    for path in (
+        s.DATA_DIR,
+        s.DATA_DIR / "uploads",
+        s.DATA_DIR / "exports",
+        s.DATA_DIR / "field_photos",
+        s.MODELS_DIR,
+    ):
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
     return s

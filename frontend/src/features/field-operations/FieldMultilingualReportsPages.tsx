@@ -6,7 +6,12 @@ import { useAppStore } from '../../stores/useAppStore';
 import { tr } from '../../utils/i18n';
 import { FieldOperationsWorkbench } from './FieldOperationsWorkbench';
 
-const WA_BOT_BASE = 'http://127.0.0.1:3001';
+const ENV_WA_BOT_URL = (import.meta as any).env?.VITE_WA_BOT_URL as string | undefined;
+const IS_LOCAL_HOST =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+const WA_BOT_ENABLED = Boolean(ENV_WA_BOT_URL) || IS_LOCAL_HOST;
+const WA_BOT_BASE = ENV_WA_BOT_URL || 'http://127.0.0.1:3001';
 
 async function waFetch<T = any>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${WA_BOT_BASE}${path}`, {
@@ -33,7 +38,8 @@ const BaileysWhatsAppPanel: React.FC = () => {
   const statusQuery = useQuery({
     queryKey: ['wa-bot-status'],
     queryFn: () => waFetch('/status'),
-    refetchInterval: 2500,
+    enabled: WA_BOT_ENABLED,
+    refetchInterval: WA_BOT_ENABLED ? 2500 : false,
     retry: false,
   });
 
@@ -113,18 +119,22 @@ const BaileysWhatsAppPanel: React.FC = () => {
         <div className="flex items-center gap-2">
           <span
             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-              offline
-                ? 'bg-red-50 border-red-200 text-red-700'
-                : st?.connection === 'connected'
-                  ? 'bg-teal-50 border-teal-200 text-teal-800'
-                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              !WA_BOT_ENABLED
+                ? 'bg-slate-100 border-slate-200 text-slate-600'
+                : offline
+                  ? 'bg-red-50 border-red-200 text-red-700'
+                  : st?.connection === 'connected'
+                    ? 'bg-teal-50 border-teal-200 text-teal-800'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
             }`}
           >
-            {offline
-              ? 'Bot Service Offline (port 3001)'
-              : st?.connection === 'connected'
-                ? `Connected: +${st.connected_phone}`
-                : `State: ${(st?.connection || 'initializing').toUpperCase()}`}
+            {!WA_BOT_ENABLED
+              ? 'Localhost Daemon Only (run node whatsapp-bot locally)'
+              : offline
+                ? 'Bot Service Offline (port 3001)'
+                : st?.connection === 'connected'
+                  ? `Connected: +${st.connected_phone}`
+                  : `State: ${(st?.connection || 'initializing').toUpperCase()}`}
           </span>
 
           {!offline && (

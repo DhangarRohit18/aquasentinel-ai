@@ -16,6 +16,7 @@ export type NavPageId =
   | 'multilingual-alerts'
   | 'reports'
   | 'evaluation-lab'
+  | 'realtime-iot'
   | 'administration';
 
 export interface AuthUser {

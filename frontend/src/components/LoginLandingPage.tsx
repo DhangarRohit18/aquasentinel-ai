@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Droplets, Lock, ShieldCheck, UserPlus, Waves } from 'lucide-react';
+import { ArrowRight, Lock, ShieldCheck, UserPlus, Waves } from 'lucide-react';
 import { prefersReducedMotion } from '../hooks/useGsapAnimations';
 import { devQuickLogin } from '../services/api';
 import { useAppStore } from '../stores/useAppStore';
@@ -85,11 +85,13 @@ export const LoginLandingPage: React.FC = () => {
       {/* Slim Top Brand Header */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-6 pt-6 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-[#0F2942] text-white flex items-center justify-center shadow-sm">
-            <Droplets className="h-5 w-5 text-teal-300" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="JalNetra Logo"
+            className="h-11 w-11 rounded-xl object-contain shadow-sm shrink-0"
+          />
           <div>
-            <div className="text-base font-bold tracking-tight text-[#0F2942]">AquaSentinel AI</div>
+            <div className="text-base font-bold tracking-tight text-[#0F2942] notranslate">Jal Netra</div>
             <div className="text-[11px] text-slate-500 font-medium">{tr('regionTag', uiLang)} · Groundwater OS</div>
           </div>
         </div>
@@ -225,7 +227,14 @@ export const LoginLandingPage: React.FC = () => {
                         key={qu.username}
                         type="button"
                         disabled={quickLoading !== null}
-                        onClick={() => handleQuickRole(qu.username, qu.role)}
+                        onClick={() => {
+                          if (qu.roleLabel === 'Admin') {
+                            localStorage.setItem('aqua_admin_mode', '1');
+                          } else {
+                            localStorage.removeItem('aqua_admin_mode');
+                          }
+                          void handleQuickRole(qu.username, qu.role);
+                        }}
                         className="group text-left p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-[#0F2942]/40 hover:shadow-xs transition-all disabled:opacity-50"
                       >
                         <div className="flex items-center justify-between">
@@ -247,7 +256,7 @@ export const LoginLandingPage: React.FC = () => {
 
       {/* Clean Minimal Footer */}
       <footer className="relative z-10 w-full max-w-6xl mx-auto px-6 pb-5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-        <span>AquaSentinel AI · CGWB · Atal Bhujal Yojana · Maharashtra Groundwater Act</span>
+        <span>Jal Netra · CGWB · Atal Bhujal Yojana · Maharashtra Groundwater Act</span>
         <span>Nagpur &amp; Vidarbha Basin Evaluation</span>
       </footer>
     </div>

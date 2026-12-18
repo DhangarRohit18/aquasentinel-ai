@@ -210,7 +210,7 @@ def generate_district_pdf_report(db: Session, district: Optional[str] = None) ->
     scope = district or "Nagpur & Vidarbha Region"
 
     story = [
-        Paragraph(f"AquaSentinel AI — Regional Groundwater Situation & Crisis Brief ({scope})", title_st),
+        Paragraph(f"Jal Netra — Regional Groundwater Situation & Crisis Brief ({scope})", title_st),
         Paragraph(
             f"Generated: {now_str} | Data Sources: DWLR 6-hourly streams, CGWB 2023 Assessment, Policy RAG | Model Version: v1.0.0 / qc-v1.0.0",
             sub_st,
@@ -332,7 +332,7 @@ def generate_station_pdf_report(db: Session, station_code: str) -> bytes:
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     story = [
-        Paragraph(f"AquaSentinel AI — Station Hydrological Dossier: {st.station_code}", title_st),
+        Paragraph(f"Jal Netra — Station Hydrological Dossier: {st.station_code}", title_st),
         Paragraph(
             f"{st.name} | {st.taluka}, {st.district}, {st.state} | Aquifer: {st.aquifer_type} (Sy={st.specific_yield}) | Generated: {now_str}",
             sub_st,

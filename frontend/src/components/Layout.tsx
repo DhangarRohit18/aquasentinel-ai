@@ -3,6 +3,7 @@ import gsap from 'gsap';
 import {
   Activity,
   AlertTriangle,
+  Cpu,
   BarChart3,
   BookOpen,
   ClipboardCheck,
@@ -22,6 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAppStore } from '../stores/useAppStore';
+import { useFirebaseSignalStore } from '../stores/useFirebaseSignalStore';
 import { prefersReducedMotion, useGsapPageChoreography } from '../hooks/useGsapAnimations';
 import { logoutSession } from '../services/api';
 import type { NavPageId } from '../types';
@@ -51,6 +53,8 @@ const NAV_TABS: Array<{ id: NavPageId; label: string; icon: React.ComponentType<
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, sessionNotice, setSessionNotice, activePage, setActivePage, setAuthModalOpen, uiLang } = useAppStore();
+  const syncStatus = useFirebaseSignalStore((s) => s.syncStatus);
+  const lastSyncEvent = useFirebaseSignalStore((s) => s.lastSyncEvent);
   const navBarRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -88,21 +92,38 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         {/* Upper Brand & Session Strip */}
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="h-8 w-8 rounded-lg bg-[#0F2942] flex items-center justify-center shadow-2xs">
-              <Droplets className="h-4 w-4 text-teal-300" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="JalNetra Logo"
+              className="h-9 w-9 rounded-lg object-contain shrink-0"
+            />
             <div className="leading-tight">
-              <div className="text-sm font-bold tracking-tight text-[#0F2942]">AquaSentinel AI</div>
+              <div className="text-sm font-bold tracking-tight text-[#0F2942] notranslate">Jal Netra</div>
               <div className="text-[10px] font-medium text-slate-400">{tr('regionTag', uiLang)}</div>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <span
+              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                syncStatus === 'connected'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}
+              title={lastSyncEvent ? `Last Sync: ${lastSyncEvent.summary}` : 'Real-Time Cross-Role Firebase + WebSocket Sync'}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  syncStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                }`}
+              />
+              <span>Live Sync</span>
+            </span>
             <LanguageTranslatorMenu />
             {user ? (
               <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
                 <div className="text-right leading-tight hidden sm:block">
-                  <div className="text-xs font-semibold text-slate-800">{user.full_name}</div>
+                  <div className="text-xs font-semibold text-slate-800 notranslate">{user.full_name}</div>
                   <div className="text-[10px] uppercase tracking-wider text-teal-700 font-semibold">
                     {user.role.replace('_', ' ')}
                   </div>

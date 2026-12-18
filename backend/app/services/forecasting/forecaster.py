@@ -16,7 +16,14 @@ from typing import Any, Dict, List, Optional
 import joblib
 import numpy as np
 import pandas as pd
-import torch
+try:
+    import torch
+    from app.ml.training.train_pipeline import AquiferHybridLSTM
+    HAS_TORCH = True
+except ImportError:
+    torch = None  # type: ignore[assignment]
+    AquiferHybridLSTM = None  # type: ignore[assignment]
+    HAS_TORCH = False
 import xgboost as xgb
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,7 +36,6 @@ from app.ml.features.hydro_features import (
     build_causal_features_for_station,
     build_sequence_windows,
 )
-from app.ml.training.train_pipeline import AquiferHybridLSTM
 from app.models.domain import (
     ForecastPoint,
     ForecastRun,
@@ -69,7 +75,7 @@ def load_model_bundle() -> Dict[str, Any]:
         lstm_scalers = None
         lstm_resid = xgb_art["resid_std"]
 
-        if lstm_path.exists() and lstm_sc_path.exists():
+        if HAS_TORCH and lstm_path.exists() and lstm_sc_path.exists():
             ckpt = torch.load(lstm_path, map_location="cpu", weights_only=False)
             lstm_net = AquiferHybridLSTM(ckpt["seq_dim"], ckpt["tab_dim"], hidden_dim=48)
             lstm_net.load_state_dict(ckpt["state_dict"])
@@ -246,9 +252,9 @@ def _predict_single_horizon(
         lin_delta = float(ridge.predict(lin_sc.transform(X_last))[0])
         lin_resid = float(h_bundle["baselines"]["lin_resid_std"])
 
-        lstm_delta = xgb_delta
+        lstm_delta = float(0.6 * xgb_delta + 0.4 * lin_delta)
         lstm_resid = xgb_resid
-        if h_bundle.get("lstm_net") is not None:
+        if HAS_TORCH and h_bundle.get("lstm_net") is not None:
             seq_arr = build_sequence_windows(work_df, np.array([len(work_df) - 1]), seq_len=30, climatology=climatology)
             sc = h_bundle["lstm_scalers"]
             seq_s = sc["seq_scaler"].transform(seq_arr.reshape(-1, len(SEQ_FEATURES))).reshape(1, 30, len(SEQ_FEATURES)).astype(np.float32)

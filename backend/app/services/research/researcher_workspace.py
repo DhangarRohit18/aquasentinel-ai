@@ -9,7 +9,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None  # type: ignore[assignment]
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -195,7 +198,7 @@ def get_research_datasets(
 
     # 5. 10-year historical & seasonal decomposition from CSV archive (if present for this station)
     settings = get_settings()
-    daily_csv = settings.DATA_DIR / "processed" / "nagpur_10yr_daily.csv"
+    daily_csv = settings.data_file("processed", "nagpur_10yr_daily.csv")
     ten_yr_monthly: List[Dict[str, Any]] = []
     seasonal_yearly: List[Dict[str, Any]] = []
     ten_yr_available = False
@@ -305,7 +308,7 @@ def compute_holdout_actual_vs_predicted(station_code: str, horizon: str = "7d") 
         return {"available": False, "reason": "Trained forecast bundle not loaded."}
 
     settings = get_settings()
-    daily_csv = settings.DATA_DIR / "processed" / "nagpur_10yr_daily.csv"
+    daily_csv = settings.data_file("processed", "nagpur_10yr_daily.csv")
     if not daily_csv.exists():
         return {"available": False, "reason": "10-year calibrated archive CSV not found."}
 
@@ -362,7 +365,7 @@ def compute_holdout_actual_vs_predicted(station_code: str, horizon: str = "7d") 
     y_xgb = base_depth + xgb_delta
 
     # 3. PyTorch Hybrid LSTM & Hybrid XGB+LSTM
-    if h_bundle.get("lstm_net") is not None:
+    if torch is not None and h_bundle.get("lstm_net") is not None:
         seq_arr = build_sequence_windows(st_df, holdout_indices, seq_len=30)
         sc = h_bundle["lstm_scalers"]
         n_rows = len(holdout_indices)
@@ -432,7 +435,7 @@ def export_research_dataset_csv(
     w = csv.writer(buf)
 
     if kind == "model_benchmarks":
-        csv_path = get_settings().DATA_DIR / "processed" / "forecast_metrics.csv"
+        csv_path = get_settings().data_file("processed", "forecast_metrics.csv")
         if not csv_path.exists():
             raise ValueError("forecast_metrics.csv not found")
         return "aquasentinel_model_benchmarks.csv", csv_path.read_text(encoding="utf-8")
@@ -457,7 +460,7 @@ def export_research_dataset_csv(
         return f"{station_code}_{horizon}_actual_vs_predicted.csv", buf.getvalue()
 
     if kind == "historical_10yr_daily":
-        csv_path = get_settings().DATA_DIR / "processed" / "nagpur_10yr_daily.csv"
+        csv_path = get_settings().data_file("processed", "nagpur_10yr_daily.csv")
         if not csv_path.exists():
             raise ValueError("nagpur_10yr_daily.csv archive unavailable")
         df = pd.read_csv(csv_path)

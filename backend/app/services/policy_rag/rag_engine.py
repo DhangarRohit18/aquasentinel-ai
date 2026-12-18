@@ -9,7 +9,10 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import chromadb
+try:
+    import chromadb
+except ImportError:
+    chromadb = None
 from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -192,6 +195,8 @@ class PolicyRAGEngine:
         self._collection = None
 
     def _get_chroma_collection(self):
+        if chromadb is None:
+            return None
         if self._collection is not None:
             return self._collection
         try:
@@ -209,15 +214,17 @@ class PolicyRAGEngine:
         """Parse verified PDF/docs, persist into DB, and populate ChromaDB index."""
         docs = _build_verified_policy_corpus(self.settings.POLICY_DOCS_DIR)
         processed_out = self.settings.POLICY_DOCS_DIR / "processed"
-        processed_out.mkdir(parents=True, exist_ok=True)
-        (processed_out / "policy_corpus.json").write_text(json.dumps(docs, indent=2), encoding="utf-8")
-
         meta_out = self.settings.POLICY_DOCS_DIR / "metadata"
-        meta_out.mkdir(parents=True, exist_ok=True)
-        (meta_out / "manifest.json").write_text(
-            json.dumps([{k: v for k, v in d.items() if k != "chunks"} for d in docs], indent=2),
-            encoding="utf-8",
-        )
+        try:
+            processed_out.mkdir(parents=True, exist_ok=True)
+            (processed_out / "policy_corpus.json").write_text(json.dumps(docs, indent=2), encoding="utf-8")
+            meta_out.mkdir(parents=True, exist_ok=True)
+            (meta_out / "manifest.json").write_text(
+                json.dumps([{k: v for k, v in d.items() if k != "chunks"} for d in docs], indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
 
         docs_added = 0
         chunks_added = 0

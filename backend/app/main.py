@@ -1,29 +1,54 @@
 """FastAPI entry point for AquaSentinel AI: Real-Time Groundwater Intelligence & Crisis Decision OS."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
+import shutil
+from threading import Lock
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import analytics, auth, governance, stations, telemetry
-from app.core.config import get_settings
+from app.core.config import BACKEND_DIR, IS_VERCEL, get_settings
 from app.db.base import Base
 from app.db.seed import seed_core_entities
 from app.db.session import get_engine, session_scope
 from app.services.forecasting.forecaster import load_model_bundle, sync_model_registry_db
 from app.services.policy_rag.rag_engine import PolicyRAGEngine
 
+_INIT_LOCK = Lock()
+_INITIALIZED = False
+
+
+def _ensure_initialized() -> None:
+    """Idempotent runtime initialization (covers both ASGI lifespan and serverless cold start)."""
+    global _INITIALIZED
+    if _INITIALIZED:
+        return
+    with _INIT_LOCK:
+        if _INITIALIZED:
+            return
+        cur_settings = get_settings()
+        if IS_VERCEL and cur_settings.DATABASE_URL.startswith("sqlite:////tmp/"):
+            target_db = Path(cur_settings.DATABASE_URL.replace("sqlite:///", "", 1))
+            seed_snapshot = BACKEND_DIR / "seed_data" / "aquasentinel_seed.db"
+            if not target_db.exists() and seed_snapshot.exists():
+                target_db.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(seed_snapshot, target_db)
+        engine = get_engine()
+        Base.metadata.create_all(bind=engine)
+        with session_scope() as db:
+            seed_core_entities(db)
+            PolicyRAGEngine().index_policy_corpus(db)
+            sync_model_registry_db(db)
+        # Warm ML models into memory so live stage requests run in <1s
+        load_model_bundle()
+        _INITIALIZED = True
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    engine = get_engine()
-    Base.metadata.create_all(bind=engine)
-    with session_scope() as db:
-        seed_core_entities(db)
-        PolicyRAGEngine().index_policy_corpus(db)
-        sync_model_registry_db(db)
-    # Warm ML models into memory so live stage requests run in <1s
-    load_model_bundle()
+    _ensure_initialized()
     yield
 
 
@@ -35,9 +60,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.middleware("http")
+async def _lazy_serverless_init(request: Request, call_next):
+    _ensure_initialized()
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

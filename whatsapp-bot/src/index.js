@@ -92,7 +92,7 @@ async function broadcastLiveSignal(signal) {
 
   for (const sub of targets) {
     try {
-      const msgText = await brain.formatLiveSignalBroadcast(signal, sub.lang || 'en');
+      const msgText = await brain.formatLiveSignalBroadcast(signal, sub.lang || 'en', sub);
       await sendWhatsAppText(sub.jid, msgText);
     } catch (err) {
       logActivity({ type: 'broadcast_error', to: sub.phone, error: String(err) });
@@ -142,7 +142,7 @@ async function connectBaileys() {
         keys: makeCacheableSignalKeyStore(authState.keys, logger),
       },
       logger,
-      browser: Browsers.ubuntu('AquaSentinel'),
+      browser: Browsers.ubuntu('Jal Netra'),
       printQRInTerminal: false,
       markOnlineOnConnect: true,
       syncFullHistory: false,
@@ -163,7 +163,7 @@ async function connectBaileys() {
         } catch {
           state.qrDataUrl = null;
         }
-        console.log('\n[AquaSentinel WhatsApp Bot] Scan this QR code in WhatsApp -> Linked Devices:');
+        console.log('\n[Jal Netra WhatsApp Bot] Scan this QR code in WhatsApp -> Linked Devices:');
         qrcodeTerminal.generate(qr, { small: true });
         logActivity({ type: 'qr_ready', detail: 'Scan WhatsApp QR code on terminal or Web Dashboard' });
       }
@@ -175,8 +175,8 @@ async function connectBaileys() {
         state.pairingCode = null;
         state.lastError = null;
         state.connectedPhone = jidToPhone(sock.user?.id || '');
-        state.connectedName = sock.user?.name || 'AquaSentinel Linked WhatsApp';
-        console.log(`[AquaSentinel WhatsApp Bot] CONNECTED as +${state.connectedPhone} (${state.connectedName})`);
+        state.connectedName = sock.user?.name || 'Jal Netra Linked WhatsApp';
+        console.log(`[Jal Netra WhatsApp Bot] CONNECTED as +${state.connectedPhone} (${state.connectedName})`);
         logActivity({ type: 'connected', phone: state.connectedPhone, name: state.connectedName });
 
         // Auto-register linked device owner if no subscribers configured yet, and ask for enquiry immediately!
@@ -230,10 +230,11 @@ async function connectBaileys() {
           const remoteJid = msg.key?.remoteJid;
           if (!remoteJid || remoteJid === 'status@broadcast') continue;
 
-          // Ignore outgoing chats to third-party contacts; ONLY permit self-chat ("Message Yourself")
+          // Ignore outgoing chats to third-party contacts; permit self-chat ("Message Yourself") across phone/lid JIDs
           const myPhone = jidToPhone(sock.user?.id || '');
+          const myLidPhone = jidToPhone(sock.user?.lid || '');
           const senderPhone = jidToPhone(remoteJid);
-          if (msg.key?.fromMe && senderPhone !== myPhone) continue;
+          if (msg.key?.fromMe && senderPhone !== myPhone && (!myLidPhone || senderPhone !== myLidPhone)) continue;
 
           const text = extractIncomingText(msg);
           if (!text) continue;
@@ -324,7 +325,7 @@ const httpServer = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && route === '/qr') {
       const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>AquaSentinel WhatsApp Link</title>
+<html lang="en"><head><meta charset="utf-8"><title>Jal Netra WhatsApp Link</title>
 <style>body{font-family:system-ui,sans-serif;background:#f8fafc;color:#0f2942;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
 .card{background:#fff;border:1px solid #cbd5e1;border-radius:16px;padding:28px;max-width:380px;width:92%;text-align:center;box-shadow:0 16px 40px -12px rgba(15,41,66,.15)}
 .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#f0fdfa;color:#0d9488;border:1px solid #99f6e4;margin-bottom:10px}
@@ -333,7 +334,7 @@ input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #cbd5e1
 button{width:100%;padding:9px;border:0;border-radius:8px;background:#0f2942;color:#fff;font-weight:600;font-size:13px;margin-top:8px;cursor:pointer}
 </style></head><body><div class="card">
 <div class="badge" id="status">CONNECTING...</div>
-<h2 style="margin:4px 0 6px;font-size:18px">Link AquaSentinel WhatsApp Bot</h2>
+<h2 style="margin:4px 0 6px;font-size:18px">Link Jal Netra WhatsApp Bot</h2>
 <p style="margin:0;font-size:12px;color:#475569">Open WhatsApp &rarr; Settings / &#8942; &rarr; <b>Linked Devices</b> &rarr; <b>Link a Device</b></p>
 <div id="qrBox" style="min-height:284px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:13px">Loading QR...</div>
 <input id="ph" placeholder="Or phone with country code (9198XXXXXXXX)" />
@@ -367,7 +368,7 @@ refresh(); setInterval(refresh, 1800);
 
     if (req.method === 'GET' && (route === '/health' || route === '/status')) {
       return sendJson(res, 200, {
-        service: 'AquaSentinel Baileys WhatsApp Bot',
+        service: 'Jal Netra Baileys WhatsApp Bot',
         connection: state.connection,
         connected_phone: state.connectedPhone,
         connected_name: state.connectedName,
@@ -507,7 +508,7 @@ const stopFirebase = startFirebaseLiveWatcher({
 });
 
 httpServer.listen(PORT, '127.0.0.1', () => {
-  console.log(`[AquaSentinel WhatsApp Bot] HTTP control & webhook listening on http://127.0.0.1:${PORT}`);
+  console.log(`[Jal Netra WhatsApp Bot] HTTP control & webhook listening on http://127.0.0.1:${PORT}`);
   void connectBaileys();
 });
 

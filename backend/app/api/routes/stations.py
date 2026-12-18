@@ -121,7 +121,7 @@ def list_stations(
 def get_gis_layers(db: Session = Depends(get_db)):
     """Return GIS layers: stations, Nagpur OSM water bodies GeoJSON, assessment units, active tickets."""
     settings = get_settings()
-    wb_path = settings.DATA_DIR / "external" / "nagpur_water_bodies.geojson"
+    wb_path = settings.data_file("external", "nagpur_water_bodies.geojson")
     water_bodies = json.loads(wb_path.read_text(encoding="utf-8")) if wb_path.exists() else {"type": "FeatureCollection", "features": []}
 
     stations_resp = list_stations(db=db)["stations"]

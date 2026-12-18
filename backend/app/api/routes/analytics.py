@@ -27,6 +27,7 @@ from app.services.forecasting.forecaster import load_model_bundle, refresh_stati
 from app.services.hydrology.analytics import compute_station_hydrology
 from app.services.interventions.simulator import run_what_if_simulation
 from app.services.policy_rag.rag_engine import PolicyRAGEngine
+from app.services.realtime.sync_hub import emit_sync_event
 from app.services.reporting.reports import (
     export_district_priority_csv,
     export_qc_audit_csv,
@@ -118,7 +119,7 @@ def overview_kpis(db: Session = Depends(get_db)):
 def get_forecast_metrics():
     settings = get_settings()
     bundle = load_model_bundle()
-    csv_path = settings.DATA_DIR / "processed" / "forecast_metrics.csv"
+    csv_path = settings.data_file("processed", "forecast_metrics.csv")
     rows = pd.read_csv(csv_path).to_dict(orient="records") if csv_path.exists() else []
     return {
         "models_loaded": bundle.get("loaded", False),
@@ -138,6 +139,14 @@ def refresh_forecasts_endpoint(
         raise HTTPException(status_code=404, detail=f"Station {station_code} not found")
     res = refresh_station_forecasts(db, st, model_choice=model_choice, persist=True)
     db.commit()
+    emit_sync_event(
+        "FORECAST_REFRESHED",
+        actor_role="researcher",
+        actor_name="Forecast Engine",
+        station_code=station_code,
+        status="UPDATED",
+        summary=f"Refreshed 7d/1m/6m groundwater forecasts for {station_code}",
+    )
     return res
 
 
@@ -229,13 +238,21 @@ def run_replay_endpoint(
 ):
     res = run_replay_evaluation(db, scenario_id=payload.scenario_id)
     db.commit()
+    emit_sync_event(
+        "REPLAY_COMPLETED",
+        actor_role=current_user.role.name if (current_user and current_user.role) else "researcher",
+        actor_name=current_user.full_name if current_user else "Crisis Replay Studio",
+        station_code=payload.station_code,
+        status="COMPLETED",
+        summary=f"60s Crisis Replay completed ({payload.scenario_id}) — dashboards updated",
+    )
     return res
 
 
 @router.get("/evaluation/reports")
 def get_evaluation_artifacts():
     settings = get_settings()
-    ev_dir = settings.DATA_DIR / "evaluation"
+    ev_dir = settings.data_file("evaluation")
     out: Dict[str, Any] = {}
     for fname in ("evaluation_results.json", "latency_report.json"):
         p = ev_dir / fname

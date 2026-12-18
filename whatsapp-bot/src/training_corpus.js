@@ -18,6 +18,7 @@ export const INTENT_TRAINING_SAMPLES = [
       'namaskar',
       'what can you do',
       'how to use aquasentinel bot',
+      'how to use jal netra bot',
       'मदद',
       'नमस्ते',
       'मेनू दिखाओ',

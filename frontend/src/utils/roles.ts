@@ -39,4 +39,5 @@ export const QUICK_USERS: Array<{
   { username: 'researcher', roleLabel: 'Researcher', role: 'researcher', summary: 'QC lab & ML forecasts' },
   { username: 'manager', roleLabel: 'Water Manager', role: 'water_manager', summary: 'Alerts & officer dispatch' },
   { username: 'officer', roleLabel: 'Field Officer', role: 'field_officer', summary: 'GPS reports & offline sync' },
+  { username: 'policymaker', roleLabel: 'Admin', role: 'policymaker', summary: 'System & IoT node control' },
 ];

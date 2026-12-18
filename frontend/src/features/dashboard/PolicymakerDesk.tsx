@@ -15,6 +15,7 @@ import {
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { apiFetch, downloadExportFile } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { useFirebaseSignalStore } from '../../stores/useFirebaseSignalStore';
 import { tr } from '../../utils/i18n';
 
 const TIER_BADGE: Record<string, string> = {
@@ -43,6 +44,8 @@ const CGWB_CAT_BADGE: Record<string, string> = {
 export const PolicymakerDesk: React.FC = () => {
   const qc = useQueryClient();
   const { user, setActivePage, setSelectedStationCode, uiLang } = useAppStore();
+  const policymakerAlerts = useFirebaseSignalStore((s) => s.policymakerAlerts);
+  const policymakerDecision = useFirebaseSignalStore((s) => s.policymakerDecision);
   const [district, setDistrict] = useState<string>('all');
   const [expandedStation, setExpandedStation] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -52,6 +55,10 @@ export const PolicymakerDesk: React.FC = () => {
     queryKey: ['policymaker-brief', district],
     queryFn: () =>
       apiFetch(`/analytics/policymaker/brief${district !== 'all' ? `?district=${encodeURIComponent(district)}` : ''}`),
+  });
+  const { data: openBreachAlerts } = useQuery<any[]>({
+    queryKey: ['alerts'],
+    queryFn: () => apiFetch('/governance/alerts'),
   });
 
   const approveMutation = useMutation({
@@ -114,6 +121,17 @@ export const PolicymakerDesk: React.FC = () => {
   const villages = brief?.village_priority_ranking || [];
   const interventions = brief?.interventions || [];
   const canApprove = user?.role === 'policymaker' || user?.role === 'water_manager';
+  const liveBreachStations = (villages || []).filter(
+    (v: any) =>
+      v.latest_valid_depth_m != null &&
+      ((v.emergency_threshold_m != null && v.latest_valid_depth_m >= v.emergency_threshold_m) ||
+        (v.critical_threshold_m != null && v.latest_valid_depth_m >= v.critical_threshold_m) ||
+        v.risk_level === 'CRITICAL' ||
+        v.risk_level === 'EMERGENCY')
+  );
+  const persistedCrisisAlerts = (openBreachAlerts || [])
+    .filter((a: any) => a.alert_category !== 'SENSOR_FAULT' && !['CLOSED', 'RESOLVED'].includes(a.status))
+    .slice(0, 4);
 
   const districtQueryParam = district !== 'all' ? `?district=${encodeURIComponent(district)}` : '';
 
@@ -177,6 +195,84 @@ export const PolicymakerDesk: React.FC = () => {
       {!canApprove && (
         <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
           Read-only mode. Switch to <strong>Policymaker</strong> above to approve projects.
+        </div>
+      )}
+
+      {/* Real-Time & Persisted Threshold-Breach Policymaker Message Inbox */}
+      {(policymakerAlerts.length > 0 || persistedCrisisAlerts.length > 0 || policymakerDecision) && (
+        <div className="bg-red-50/70 border border-red-200 rounded-xl p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-700">
+              <AlertOctagon className="h-4 w-4 text-red-600" />
+              <span>Policymaker Real-Spike &amp; Threshold Breach Inbox ({Math.max(policymakerAlerts.length, persistedCrisisAlerts.length)} Active)</span>
+            </div>
+            {policymakerDecision && (
+              <span className="px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-[11px] font-semibold text-teal-800">
+                WhatsApp Directive ({policymakerDecision.station_code}): {policymakerDecision.action}
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            {policymakerAlerts.slice(0, 3).map((m) => (
+              <div key={m.event_id} className="bg-white border border-red-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 flex-1 min-w-[240px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-600 text-white">{m.risk_level}</span>
+                    <span className="text-xs font-bold text-[#0F2942]">{m.station_code} · {m.station_name}</span>
+                    <span className="text-[11px] font-mono text-red-700 font-semibold">
+                      {m.observed_depth_m} m_bgl &gt; {m.threshold_value_m} m {m.threshold_label} (+{m.breach_margin_m} m)
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700">{m.message}</p>
+                </div>
+                {canApprove && (
+                  <button
+                    onClick={() => {
+                      const vMatch = liveBreachStations.find((v: any) => v.station_code === m.station_code) || {
+                        station_code: m.station_code,
+                        priority_rank: 1,
+                        village_name: m.station_name,
+                        taluka: m.taluka,
+                        risk_level: m.risk_level,
+                        recommended_intervention_type: 'ARTIFICIAL_RECHARGE_AND_EXTRACTION_CAP',
+                        recommended_intervention: m.summary,
+                      };
+                      approveMutation.mutate(vMatch);
+                    }}
+                    disabled={approveMutation.isPending}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163A5F] shrink-0"
+                  >
+                    Approve &amp; Dispatch
+                  </button>
+                )}
+              </div>
+            ))}
+
+            {policymakerAlerts.length === 0 &&
+              persistedCrisisAlerts.map((a: any) => (
+                <div key={a.id} className="bg-white border border-red-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-0.5 flex-1 min-w-[240px]">
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${RISK_BADGE[a.risk_level] || 'bg-red-600 text-white'}`}>
+                        {a.risk_level}
+                      </span>
+                      <span className="text-xs font-bold text-[#0F2942]">{a.title}</span>
+                    </div>
+                    <p className="text-xs text-slate-700">{a.summary_en}</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedStationCode(a.station_code);
+                      setActivePage('crisis-command');
+                    }}
+                    className="px-2.5 py-1 rounded border border-slate-200 text-xs font-semibold text-[#0F2942] hover:bg-slate-50 shrink-0"
+                  >
+                    Review
+                  </button>
+                </div>
+              ))}
+          </div>
         </div>
       )}
 

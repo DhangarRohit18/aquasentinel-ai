@@ -1,3 +1,4 @@
+import { pushDashboardSync } from './firebaseRealtime';
 import { useAppStore } from '../stores/useAppStore';
 import type { AuthConfig, AuthUser } from '../types';
 
@@ -81,10 +82,55 @@ export async function apiFetch<T = any>(path: string, init?: RequestInit, _retri
   }
 
   const ct = resp.headers.get('content-type') || '';
-  if (ct.includes('application/json')) {
-    return (await resp.json()) as T;
+  const result = ct.includes('application/json')
+    ? ((await resp.json()) as T)
+    : ((await resp.text()) as unknown as T);
+
+  const method = (init?.method || 'GET').toUpperCase();
+  const shouldSync =
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    (path.startsWith('/governance/') ||
+      path.startsWith('/telemetry/ingest') ||
+      path.startsWith('/analytics/forecasts/') ||
+      path.startsWith('/analytics/replay/')) &&
+    !path.startsWith('/governance/translate');
+
+  if (shouldSync) {
+    const actor = useAppStore.getState().user;
+    const obj = result && typeof result === 'object' ? (result as Record<string, any>) : {};
+    let eventType = 'DASHBOARD_UPDATED';
+    let summary = `${actor?.full_name || 'Operator'} updated ${path.split('?')[0]}`;
+
+    if (obj.ticket_code && obj.status) {
+      eventType = path.includes('/field-report') ? 'FIELD_REPORT_SUBMITTED' : 'TICKET_STATUS_UPDATED';
+      summary = `${actor?.full_name || 'Field Officer'}: Ticket ${obj.ticket_code} → ${obj.status}`;
+    } else if (obj.report_status && obj.ticket_status) {
+      eventType = 'REPORT_VERIFIED';
+      summary = `${actor?.full_name || 'Water Manager'} verified report (${obj.report_status} · Ticket ${obj.ticket_status})`;
+    } else if (obj.intervention_id || (path.includes('/interventions') && obj.status)) {
+      eventType = 'INTERVENTION_UPDATED';
+      summary = `${actor?.full_name || 'Policymaker'}: Intervention ${obj.station_code || ''} → ${obj.status || 'APPROVED'}`;
+    } else if (Array.isArray(obj.stations_processed)) {
+      eventType = 'TELEMETRY_INGESTED';
+      summary = `Telemetry ingested for ${obj.stations_processed.join(', ') || 'stations'} (${obj.valid_readings ?? 0} valid, ${obj.faults_filtered ?? 0} faults)`;
+    } else if (obj.scenario_id || path.startsWith('/analytics/replay/')) {
+      eventType = 'REPLAY_COMPLETED';
+      summary = `Crisis Replay completed (${obj.scenario_id || 'stage'}) — all dashboards synced`;
+    }
+
+    pushDashboardSync({
+      event_type: eventType,
+      actor_role: actor?.role || 'operator',
+      actor_name: actor?.full_name || 'Dashboard Operator',
+      station_code: typeof obj.station_code === 'string' ? obj.station_code : null,
+      entity_id: typeof obj.ticket_id === 'string' ? obj.ticket_id : typeof obj.id === 'string' ? obj.id : null,
+      status: typeof obj.status === 'string' ? obj.status : null,
+      summary,
+    });
   }
-  return (await resp.text()) as unknown as T;
+
+  return result;
 }
 
 export async function fetchAuthConfig() {
