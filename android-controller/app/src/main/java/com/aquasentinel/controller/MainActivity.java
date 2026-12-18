@@ -7,6 +7,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.button.MaterialButton;
@@ -83,12 +84,16 @@ public class MainActivity extends AppCompatActivity {
                 "FAKE SPIKE TEST (Sensor Fault)"
         ));
 
-        btnRealSpike.setOnClickListener(v -> sendTelemetryMode(
-                "real_spike",
-                20.85,
-                8.6,
-                "REAL SPIKE BREACH — TAKE ACTION"
-        ));
+        btnRealSpike.setOnClickListener(v -> {
+            String stationCode = String.valueOf(spinnerStation.getSelectedItem());
+            sendTelemetryMode(
+                    "real_spike",
+                    20.85,
+                    8.6,
+                    "DROUGHT ALERT — TAKE ACTION"
+            );
+            showDroughtAlertDialog(stationCode, 20.85, 8.6);
+        });
 
         btnNormalMode.setOnClickListener(v -> sendTelemetryMode(
                 "normal",
@@ -119,7 +124,7 @@ public class MainActivity extends AppCompatActivity {
                     tvCurrentMode.setText("MODE: FAKE SPIKE (SENSOR FAULT)");
                     tvCurrentMode.setTextColor(Color.parseColor("#D97706"));
                 } else if ("real_spike".equals(mode)) {
-                    tvCurrentMode.setText("MODE: REAL SPIKE (ALARM ACTIVE)");
+                    tvCurrentMode.setText("DROUGHT ALERT ACTIVE");
                     tvCurrentMode.setTextColor(Color.parseColor("#DC2626"));
                 } else {
                     tvCurrentMode.setText("MODE: NORMAL BASELINE");
@@ -135,6 +140,27 @@ public class MainActivity extends AppCompatActivity {
                 tvSyncDetails.setText("RTDB Read Error: " + error.getMessage() + " (Check Test Mode rules)");
             }
         });
+    }
+
+    private void showDroughtAlertDialog(String stationCode, double depthMeters, double dischargeLps) {
+        new AlertDialog.Builder(this)
+                .setTitle("DROUGHT ALERT DETECTED")
+                .setMessage(
+                        "Critical groundwater depletion detected at station " + stationCode + ".\n\n"
+                                + "• Water Depth: " + depthMeters + " m_bgl\n"
+                                + "• Pumping / Discharge: " + dischargeLps + " L/s\n"
+                                + "• Status: Critical Drought Breach\n\n"
+                                + "Live siren and crisis popup dispatched to the web dashboard."
+                )
+                .setCancelable(false)
+                .setPositiveButton("Acknowledge Alert", (dialog, which) -> dialog.dismiss())
+                .setNegativeButton("Reset Normal", (dialog, which) -> sendTelemetryMode(
+                        "normal",
+                        12.65,
+                        1.8,
+                        "NORMAL MODE (Healthy Baseline)"
+                ))
+                .show();
     }
 
     private void sendTelemetryMode(String mode, double depthMeters, double dischargeLps, String label) {
@@ -155,6 +181,7 @@ public class MainActivity extends AppCompatActivity {
         payload.put("discharge_lps", dischargeLps);
         payload.put("rainfall_mm", 0.0);
         payload.put("label", label);
+        payload.put("alert_type", "real_spike".equals(mode) ? "drought" : ("fake_spike".equals(mode) ? "sensor_fault" : "none"));
         payload.put("source", "android_apk_controller");
         payload.put("triggered_at", triggeredAt);
         payload.put("seq", seq);

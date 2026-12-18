@@ -6,12 +6,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { tr } from '../../utils/i18n';
 import { FieldOperationsWorkbench } from './FieldOperationsWorkbench';
 
-const ENV_WA_BOT_URL = (import.meta as any).env?.VITE_WA_BOT_URL as string | undefined;
-const IS_LOCAL_HOST =
-  typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-const WA_BOT_ENABLED = Boolean(ENV_WA_BOT_URL) || IS_LOCAL_HOST;
-const WA_BOT_BASE = ENV_WA_BOT_URL || 'http://127.0.0.1:3001';
+const WA_BOT_BASE = 'http://127.0.0.1:3001';
 
 async function waFetch<T = any>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${WA_BOT_BASE}${path}`, {
@@ -38,8 +33,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
   const statusQuery = useQuery({
     queryKey: ['wa-bot-status'],
     queryFn: () => waFetch('/status'),
-    enabled: WA_BOT_ENABLED,
-    refetchInterval: WA_BOT_ENABLED ? 2500 : false,
+    refetchInterval: 2500,
     retry: false,
   });
 
@@ -107,7 +101,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <MessageSquare className="h-4 w-4 text-teal-700" />
-            <h2 className="text-sm font-bold text-[#0F2942]">
+            <h2 className="text-sm font-bold text-[#111116]">
               WhatsApp Crisis Bot
             </h2>
           </div>
@@ -119,28 +113,24 @@ const BaileysWhatsAppPanel: React.FC = () => {
         <div className="flex items-center gap-2">
           <span
             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-              !WA_BOT_ENABLED
-                ? 'bg-slate-100 border-slate-200 text-slate-600'
-                : offline
-                  ? 'bg-red-50 border-red-200 text-red-700'
-                  : st?.connection === 'connected'
-                    ? 'bg-teal-50 border-teal-200 text-teal-800'
-                    : 'bg-amber-50 border-amber-200 text-amber-800'
+              offline
+                ? 'bg-red-50 border-red-200 text-red-700'
+                : st?.connection === 'connected'
+                  ? 'bg-teal-50 border-teal-200 text-teal-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
             }`}
           >
-            {!WA_BOT_ENABLED
-              ? 'Localhost Daemon Only (run node whatsapp-bot locally)'
-              : offline
-                ? 'Bot Service Offline (port 3001)'
-                : st?.connection === 'connected'
-                  ? `Connected: +${st.connected_phone}`
-                  : `State: ${(st?.connection || 'initializing').toUpperCase()}`}
+            {offline
+              ? 'Bot Service Offline (port 3001)'
+              : st?.connection === 'connected'
+                ? `Connected: +${st.connected_phone}`
+                : `State: ${(st?.connection || 'initializing').toUpperCase()}`}
           </span>
 
           {!offline && (
             <button
               onClick={() => retrainMut.mutate()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-[#0F2942] hover:bg-slate-50"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-[#111116] hover:bg-slate-50"
             >
               <RefreshCw className="h-3 w-3" /> Retrain NLU
             </button>
@@ -163,7 +153,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Column 1: Live QR / Pairing Link + Model Metrics */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-            <div className="text-xs font-bold text-[#0F2942] flex items-center gap-1.5">
+            <div className="text-xs font-bold text-[#111116] flex items-center gap-1.5">
               <QrCode className="h-3.5 w-3.5 text-teal-700" /> Link WhatsApp Device (Real-Time)
             </div>
 
@@ -197,7 +187,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
                 <button
                   onClick={() => pairMut.mutate()}
                   disabled={!pairPhone.trim() || pairMut.isPending}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F2942] text-white text-xs font-medium disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0E0E12] text-white text-xs font-medium disabled:opacity-50"
                 >
                   <PhoneCall className="h-3 w-3" /> Pair
                 </button>
@@ -212,7 +202,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
 
             {model && (
               <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2.5 space-y-0.5">
-                <div className="font-semibold text-[#0F2942]">Trained NLU ({model.model_version})</div>
+                <div className="font-semibold text-[#111116]">Trained NLU ({model.model_version})</div>
                 <div>
                   Intents: {model.intents?.length || 0} · Utterances: {model.training_utterances} · CGWB Chunks:{' '}
                   {model.policy_chunks_indexed}
@@ -224,7 +214,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
 
           {/* Column 2: Officer Alert Subscribers */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-            <div className="text-xs font-bold text-[#0F2942] flex items-center gap-1.5">
+            <div className="text-xs font-bold text-[#111116] flex items-center gap-1.5">
               <UserPlus className="h-3.5 w-3.5 text-teal-700" /> Alert Push Subscribers ({st?.subscribers?.length || 0})
             </div>
 
@@ -257,7 +247,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
               {(st?.subscribers || []).map((s: any) => (
                 <div key={s.jid} className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs">
                   <div>
-                    <div className="font-semibold text-[#0F2942] font-mono">+{s.phone}</div>
+                    <div className="font-semibold text-[#111116] font-mono">+{s.phone}</div>
                     <div className="text-[10px] text-slate-500">
                       {s.name} · Lang: {String(s.lang || 'en').toUpperCase()}
                     </div>
@@ -281,7 +271,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
 
           {/* Column 3: Trained Bot Playground + Live Stream Log */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-            <div className="text-xs font-bold text-[#0F2942] flex items-center gap-1.5">
+            <div className="text-xs font-bold text-[#111116] flex items-center gap-1.5">
               <Bot className="h-3.5 w-3.5 text-teal-700" /> Test Trained Bot (Live DB + Policy RAG)
             </div>
 
@@ -298,7 +288,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
               <button
                 onClick={() => askMut.mutate()}
                 disabled={!testPrompt.trim() || askMut.isPending}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F2942] text-white text-xs font-semibold disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0E0E12] text-white text-xs font-semibold disabled:opacity-50"
               >
                 <Send className="h-3 w-3" /> Ask
               </button>
@@ -335,14 +325,14 @@ const BaileysWhatsAppPanel: React.FC = () => {
 
             {st?.enquiries?.length > 0 && (
               <div className="border-t border-slate-200 pt-2.5 space-y-1">
-                <div className="text-[11px] font-bold text-[#0F2942]">
+                <div className="text-[11px] font-bold text-[#111116]">
                   Logged WhatsApp Enquiries ({st.enquiries.length})
                 </div>
                 <div className="space-y-1 max-h-28 overflow-y-auto">
                   {st.enquiries.slice(0, 5).map((enq: any) => (
                     <div key={enq.id} className="bg-white border border-slate-200 rounded px-2 py-1 text-[11px]">
                       <span className="font-mono font-semibold text-teal-700">{enq.id}</span> ·{' '}
-                      <span className="font-semibold text-[#0F2942]">{enq.station_code}</span>: {enq.message}
+                      <span className="font-semibold text-[#111116]">{enq.station_code}</span>: {enq.message}
                     </div>
                   ))}
                 </div>
@@ -369,14 +359,14 @@ export const MultilingualAlertsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold text-[#0F2942]">{tr('multilingualTitle', uiLang)}</h1>
+        <h1 className="text-lg font-semibold text-[#111116]">{tr('multilingualTitle', uiLang)}</h1>
         <p className="text-xs text-slate-600">
           {tr('multilingualSub', uiLang)}
         </p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-lg p-4">
-        <div className="text-xs font-semibold text-[#0F2942] mb-2 flex items-center gap-1.5">
+        <div className="text-xs font-semibold text-[#111116] mb-2 flex items-center gap-1.5">
           <Globe2 className="h-4 w-4 text-teal-700" /> Supported Languages ({langData?.count ?? 0})
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -400,7 +390,7 @@ export const MultilingualAlertsPage: React.FC = () => {
           <div key={n.id} className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-[#0F2942] text-white font-semibold">{n.language_name} ({n.language_code})</span>
+                <span className="px-2 py-0.5 rounded bg-[#0E0E12] text-white font-semibold">{n.language_name} ({n.language_code})</span>
                 <span className="text-slate-500">{n.translation_provider}</span>
                 <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{n.delivery_status}</span>
               </div>
@@ -492,7 +482,7 @@ export const ReportsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold text-[#0F2942]">{tr('reportsTitle', uiLang)}</h1>
+        <h1 className="text-lg font-semibold text-[#111116]">{tr('reportsTitle', uiLang)}</h1>
         <p className="text-xs text-slate-600">
           {tr('reportsSub', uiLang)}
         </p>
@@ -502,12 +492,12 @@ export const ReportsPage: React.FC = () => {
         {reportCards.map((item) => (
           <div key={item.title} className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-[#0F2942]">{item.title}</h2>
+              <h2 className="text-sm font-semibold text-[#111116]">{item.title}</h2>
               <p className="text-xs text-slate-600 mt-1">{item.desc}</p>
             </div>
             <button
               onClick={item.action}
-              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163A5F]"
+              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded bg-[#0E0E12] text-white text-xs font-medium hover:bg-[#27272F]"
             >
               <Download className="h-3.5 w-3.5" /> Download Export
             </button>

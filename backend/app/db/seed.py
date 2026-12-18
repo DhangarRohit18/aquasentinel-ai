@@ -32,6 +32,31 @@ ROLES_SEED = [
         "description": "Ground-level officer executing assigned crisis tickets, submitting GPS-tagged field inspections and photo evidence.",
         "permissions": ["tickets:read_assigned", "field_report:submit", "notifications:acknowledge", "gis:read"],
     },
+    {
+        "name": RoleName.DROUGHT_DETECTION.value,
+        "description": "Multi-source meteorological & satellite drought detection analyst (CHIRPS, MODIS NDVI, GLDAS Soil Moisture, XGBoost/RF/LSTM).",
+        "permissions": ["overview:read", "gis:read", "drought:analyze", "drought:predict", "forecast:compare", "reports:export"],
+    },
+    {
+        "name": RoleName.DISTRICT_ADMINISTRATOR.value,
+        "description": "JalSankat District Administrator: oversees relief operations, approves OR-Tools allocations, assigns officers, monitors tankers & exports reports.",
+        "permissions": ["jalsankat:admin", "overview:read", "gis:read", "allocation:approve", "tanker:assign", "field:assign", "demo:reset", "reports:export"],
+    },
+    {
+        "name": RoleName.WATER_RESOURCE_OFFICER.value,
+        "description": "JalSankat Water Resource Officer: registers sources, updates available volumes, verifies quality, recommends restorations.",
+        "permissions": ["overview:read", "gis:read", "water_source:manage", "water_source:verify", "restoration:recommend"],
+    },
+    {
+        "name": RoleName.TANKER_OPERATOR.value,
+        "description": "JalSankat Tanker Operator: manages assigned water delivery trips, updates trip status, records loaded & delivered litres.",
+        "permissions": ["tanker_trip:read_assigned", "tanker_trip:update", "overview:read"],
+    },
+    {
+        "name": RoleName.CITIZEN_FARMER.value,
+        "description": "JalSankat Citizen / Farmer: submits geo-tagged shortage complaints, views public water distribution & tracks resolution.",
+        "permissions": ["report:create", "report:read_own", "public_distribution:read"],
+    },
 ]
 
 USERS_SEED = [
@@ -40,6 +65,11 @@ USERS_SEED = [
     ("manager", "manager@aquasentinel.gov.in", "Rajesh Patwardhan (Water Resources Manager)", RoleName.WATER_MANAGER.value, "Nagpur", "mr", "AquaSentinel@2026"),
     ("officer", "officer@aquasentinel.gov.in", "Suresh Wankhede (Field Inspection Officer - Hingna)", RoleName.FIELD_OFFICER.value, "Nagpur", "mr", "AquaSentinel@2026"),
     ("officer_katol", "katol.officer@aquasentinel.gov.in", "Meera Meshram (Field Officer - Katol/Saoner)", RoleName.FIELD_OFFICER.value, "Nagpur", "hi", "AquaSentinel@2026"),
+    ("drought", "drought@aquasentinel.gov.in", "Dr. Rohan Deshpande (Drought & Climate Analyst)", RoleName.DROUGHT_DETECTION.value, "Nagpur", "en", "AquaSentinel@2026"),
+    ("district_admin", "collector.yavatmal@jalsankat.gov.in", "Priya Deshmukh (District Relief Admin - Yavatmal)", RoleName.DISTRICT_ADMINISTRATOR.value, "Yavatmal", "mr", "AquaSentinel@2026"),
+    ("water_officer", "wro.yavatmal@jalsankat.gov.in", "Ajay Rathod (Water Resource Officer - Yavatmal)", RoleName.WATER_RESOURCE_OFFICER.value, "Yavatmal", "mr", "AquaSentinel@2026"),
+    ("tanker_op", "tanker1@jalsankat.gov.in", "Ramesh Chavan (Tanker Operator - MH-29-TK-101)", RoleName.TANKER_OPERATOR.value, "Yavatmal", "mr", "AquaSentinel@2026"),
+    ("citizen_farmer", "farmer.wani@jalsankat.gov.in", "Sunita Jadhav (Farmer / Citizen - Wani, Yavatmal)", RoleName.CITIZEN_FARMER.value, "Yavatmal", "mr", "AquaSentinel@2026"),
 ]
 
 AQUIFERS_SEED = [

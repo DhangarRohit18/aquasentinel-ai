@@ -141,7 +141,7 @@
             android:layout_width="match_parent"
             android:layout_height="76dp"
             android:layout_marginBottom="14dp"
-            android:text="REAL SPIKE (Take Action Alarm)"
+            android:text="DROUGHT ALERT (Take Action Alarm)"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="17sp"
@@ -154,7 +154,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="-8dp"
             android:layout_marginBottom="16dp"
-            android:text="Sends genuine 20.85 m_bgl depletion breach + high pumping (8.6 L/s). Sounds web alarm &amp; crisis popup."
+            android:text="Displays a Drought Alert popup &amp; sends genuine 20.85 m_bgl depletion breach (8.6 L/s). Sounds web alarm &amp; crisis popup."
             android:textColor="#64748B"
             android:textSize="12sp" />
 

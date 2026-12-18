@@ -1,7 +1,31 @@
-export type RoleName = 'policymaker' | 'researcher' | 'water_manager' | 'field_officer';
+export type RoleName =
+  | 'policymaker'
+  | 'researcher'
+  | 'water_manager'
+  | 'field_officer'
+  | 'drought_detection';
 
 export type NavPageId =
+  | 'jalrakshak-overview'
+  | 'jalrakshak-forecast'
+  | 'jalrakshak-groundwater'
+  | 'jalrakshak-agri'
+  | 'jalrakshak-models'
+  | 'jalrakshak-planning'
+  | 'jalsankat-overview'
+  | 'jalsankat-map'
+  | 'jalsankat-reports'
+  | 'jalsankat-sources'
+  | 'jalsankat-demand'
+  | 'jalsankat-allocation'
+  | 'jalsankat-tankers'
+  | 'jalsankat-field'
+  | 'jalsankat-restoration'
+  | 'jalsankat-alerts'
+  | 'jalsankat-impact'
+  | 'jalsankat-admin'
   | 'overview'
+  | 'drought-detection'
   | 'gis'
   | 'monitoring'
   | 'sensor-qc'
@@ -16,7 +40,6 @@ export type NavPageId =
   | 'multilingual-alerts'
   | 'reports'
   | 'evaluation-lab'
-  | 'realtime-iot'
   | 'administration';
 
 export interface AuthUser {

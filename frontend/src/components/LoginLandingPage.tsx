@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Lock, ShieldCheck, UserPlus, Waves } from 'lucide-react';
+import { ArrowRight, Droplets, Lock, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { prefersReducedMotion } from '../hooks/useGsapAnimations';
 import { devQuickLogin } from '../services/api';
 import { useAppStore } from '../stores/useAppStore';
@@ -12,7 +13,8 @@ import { RegisterForm, SignInForm } from './AuthForms';
 import { LanguageTranslatorMenu } from './LanguageTranslatorMenu';
 
 export const LoginLandingPage: React.FC = () => {
-  const { authConfig, sessionNotice, setSessionNotice, setAuth, setActivePage, uiLang } = useAppStore();
+  const { t } = useTranslation();
+  const { authConfig, sessionNotice, setSessionNotice, setAuth, setActivePage, setAdminMode, uiLang } = useAppStore();
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [quickLoading, setQuickLoading] = useState<string | null>(null);
   const [quickErr, setQuickErr] = useState<string | null>(null);
@@ -53,14 +55,23 @@ export const LoginLandingPage: React.FC = () => {
     return () => ctx.revert();
   }, []);
 
-  async function handleQuickRole(username: string, role: RoleName) {
-    setQuickLoading(username);
+  async function handleQuickRole(
+    username: string,
+    role: RoleName,
+    options?: { isAdmin?: boolean; key?: string }
+  ) {
+    const isAdmin = Boolean(options?.isAdmin);
+    setQuickLoading(options?.key ?? username);
     setQuickErr(null);
     try {
       const res = await devQuickLogin(username);
+      setAdminMode(isAdmin);
       setAuth(res.access_token, res.user, res.refresh_token, res.expires_in);
-      setActivePage(ROLE_DEFAULT_PAGES[role]);
+      if (!isAdmin) {
+        setActivePage(ROLE_DEFAULT_PAGES[role]);
+      }
     } catch (e: any) {
+      if (isAdmin) setAdminMode(false);
       setQuickErr(e.message || 'Quick login failed');
     } finally {
       setQuickLoading(null);
@@ -68,197 +79,249 @@ export const LoginLandingPage: React.FC = () => {
   }
 
   return (
+    /* Outer signature Livo Violet -> Pink -> Orange aura border */
     <div
       ref={rootRef}
-      className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col justify-between relative overflow-hidden"
+      className="min-h-screen p-2.5 sm:p-4 bg-gradient-to-br from-[#8B5CF6]/55 via-[#EC4899]/40 to-[#F97316]/50 flex flex-col"
     >
-      {/* Subtle minimalist architectural grid & top radial accent */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.45]"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 18% 12%, rgba(13, 148, 136, 0.09), transparent 42%), radial-gradient(circle at 82% 18%, rgba(15, 41, 66, 0.08), transparent 45%), linear-gradient(to right, rgba(15, 41, 66, 0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 41, 66, 0.035) 1px, transparent 1px)',
-          backgroundSize: '100% 100%, 100% 100%, 40px 40px, 40px 40px',
-        }}
-      />
-
-      {/* Slim Top Brand Header */}
-      <header className="relative z-10 w-full max-w-6xl mx-auto px-6 pt-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <img
-            src="/logo.png"
-            alt="JalNetra Logo"
-            className="h-11 w-11 rounded-xl object-contain shadow-sm shrink-0"
-          />
-          <div>
-            <div className="text-base font-bold tracking-tight text-[#0F2942] notranslate">Jal Netra</div>
-            <div className="text-[11px] text-slate-500 font-medium">{tr('regionTag', uiLang)} · Groundwater OS</div>
+      {/* Rounded Rose-Blush SaaS Canvas */}
+      <div className="flex-1 flex flex-col justify-between rounded-[28px] bg-gradient-to-b from-[#FFFCFD] via-[#FDF2F5] to-[#FEF4F2] border border-white/90 shadow-[0_28px_90px_-20px_rgba(17,17,22,0.22)] overflow-hidden">
+        {/* Clean Top Navigation Strip */}
+        <header className="w-full max-w-6xl mx-auto px-6 sm:px-10 pt-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl bg-[#0E0E12] text-white flex items-center justify-center shadow-[0_6px_18px_-4px_rgba(14,14,18,0.4)]">
+              <Droplets className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <div className="text-base font-bold tracking-tight text-[#111116]">AquaSentinel AI</div>
+              <div className="text-[11px] text-[#6B6670] font-medium">{tr('regionTag', uiLang)}</div>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2.5">
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border bg-white shadow-2xs ${
-              health?.status === 'ok'
-                ? 'border-teal-200 text-teal-800'
-                : 'border-slate-200 text-slate-600'
-            }`}
-          >
+          <div className="hidden md:flex items-center gap-7 text-xs font-medium text-[#524E57]">
+            <span>DWLR Quality Control</span>
+            <span>ML Forecasts</span>
+            <span>Drought Detection</span>
+            <span>GIS Maps</span>
+            <span>Policy RAG</span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
             <span
-              className={`h-2 w-2 rounded-full ${
-                health?.status === 'ok' ? 'bg-teal-500 animate-pulse' : 'bg-slate-400'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border bg-white/90 shadow-2xs ${
+                health?.status === 'ok'
+                  ? 'border-[#A7F3D0] text-[#047857]'
+                  : 'border-[#ECE2E7] text-[#6B6670]'
               }`}
-            />
-            {health?.status === 'ok' ? 'Platform Online · Models Ready' : 'Connecting...'}
-          </span>
-          <LanguageTranslatorMenu />
-        </div>
-      </header>
-
-      {/* Center Minimal Hero + Authentication Card */}
-      <main className="relative z-10 w-full max-w-6xl mx-auto px-6 py-10 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-        {/* Left Editorial Hero */}
-        <div className="lg:col-span-7 space-y-7">
-          <div className="gsap-landing-hero inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200/90 text-[11px] font-semibold tracking-wide text-[#0F2942] shadow-2xs">
-            <Waves className="h-3.5 w-3.5 text-teal-600" />
-            SDG-04 · CGWB DWLR TELEMETRY &amp; CRISIS DECISION OS
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  health?.status === 'ok' ? 'bg-[#10B981] animate-pulse' : 'bg-[#8C858E]'
+                }`}
+              />
+              {health?.status === 'ok' ? '5.0 · Models Ready' : 'Connecting...'}
+            </span>
+            <LanguageTranslatorMenu />
           </div>
+        </header>
 
-          <div className="gsap-landing-hero space-y-3">
-            <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-[#0F2942] leading-[1.12] tracking-tight">
-              {tr('heroHeadline1', uiLang)}
+        {/* Hero Section */}
+        <main className="w-full max-w-6xl mx-auto px-6 sm:px-10 py-10 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left Typography + Gradient CTA */}
+          <div className="lg:col-span-6 space-y-6">
+            <h1 className="gsap-landing-hero text-4xl sm:text-5xl lg:text-[54px] font-extrabold leading-[1.06] tracking-tight text-[#111116]">
+              <span className="livo-gradient-text">AI intelligence</span>
               <br />
-              <span className="text-teal-700">{tr('heroHeadline2', uiLang)}</span>
+              for real-time
+              <br />
+              water &amp; drought
             </h1>
-            <p className="text-sm sm:text-base text-slate-600 max-w-xl leading-relaxed">
+
+            <p className="gsap-landing-hero text-sm sm:text-base text-[#524E57] max-w-md leading-relaxed">
               {tr('heroSub', uiLang)}
             </p>
-          </div>
 
-          {/* 3 Clean Highlight Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 max-w-2xl">
-            <div className="gsap-landing-pill bg-white/95 border border-slate-200/90 rounded-xl p-4 shadow-xs">
-              <div className="text-xl font-bold text-[#0F2942] tabular-nums">&lt; 3 sec</div>
-              <div className="text-xs font-semibold text-teal-700 mt-0.5">Live Fault Isolation</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">Spikes &amp; drift filtered</div>
-            </div>
-            <div className="gsap-landing-pill bg-white/95 border border-slate-200/90 rounded-xl p-4 shadow-xs">
-              <div className="text-xl font-bold text-[#0F2942] tabular-nums">7d · 1m · 6m</div>
-              <div className="text-xs font-semibold text-teal-700 mt-0.5">ML Forecasts</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">XGBoost, RF &amp; LSTM</div>
-            </div>
-            <div className="gsap-landing-pill bg-white/95 border border-slate-200/90 rounded-xl p-4 shadow-xs">
-              <div className="text-xl font-bold text-[#0F2942] tabular-nums">23 Languages</div>
-              <div className="text-xs font-semibold text-teal-700 mt-0.5">Policy &amp; Alerts</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">CGWB cited field action</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Sign-In Card */}
-        <div className="lg:col-span-5">
-          <div className="gsap-landing-card bg-white border border-slate-200/90 rounded-2xl shadow-[0_20px_50px_-18px_rgba(15,41,66,0.16)] overflow-hidden">
-            {/* Horizontal Sign In / Register Tabs */}
-            <div className="flex border-b border-slate-200 bg-slate-50/80 text-xs font-semibold">
+            {/* Primary Gradient Pill + Secondary Clean White Pill */}
+            <div className="gsap-landing-hero flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => setTab('login')}
-                className={`flex-1 py-3 flex items-center justify-center gap-1.5 transition-colors ${
-                  tab === 'login'
-                    ? 'bg-white text-[#0F2942] border-b-2 border-[#0F2942]'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                disabled={quickLoading !== null}
+                onClick={() => handleQuickRole('policymaker', 'policymaker')}
+                className="livo-gradient-btn inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-semibold disabled:opacity-60"
               >
-                <Lock className="h-3.5 w-3.5" /> {tr('signIn', uiLang)}
+                <span className="h-5 w-5 rounded-full border border-white/45 flex items-center justify-center">
+                  <ArrowRight className="h-3 w-3" />
+                </span>
+                {quickLoading === 'policymaker' ? 'Opening Workspace...' : 'Start for free'}
               </button>
-              {authConfig?.self_registration_enabled !== false && (
-                <button
-                  type="button"
-                  onClick={() => setTab('register')}
-                  className={`flex-1 py-3 flex items-center justify-center gap-1.5 transition-colors ${
-                    tab === 'register'
-                      ? 'bg-white text-[#0F2942] border-b-2 border-[#0F2942]'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <UserPlus className="h-3.5 w-3.5" /> {tr('createAccount', uiLang)}
-                </button>
-              )}
+
+              <button
+                type="button"
+                disabled={quickLoading !== null}
+                onClick={() => void handleQuickRole('drought', 'drought_detection', { isAdmin: false, key: 'drought' })}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white/90 border border-[#DDD0D7] text-sm font-semibold text-[#111116] hover:bg-white hover:border-[#8B5CF6]/40 transition-all shadow-2xs"
+              >
+                <Sparkles className="h-4 w-4 text-[#EC4899]" />
+                {quickLoading === 'drought' ? 'Launching Drought ML...' : 'Open Drought Detection'}
+              </button>
             </div>
 
-            <div className="p-6 space-y-5">
-              {sessionNotice && (
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between gap-2">
-                  <span>{sessionNotice}</span>
-                  <button
-                    type="button"
-                    onClick={() => setSessionNotice(null)}
-                    className="font-semibold hover:underline shrink-0"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-
-              {tab === 'login' ? (
-                <SignInForm submitLoginLabel="Sign In to Workspace" />
-              ) : (
-                <RegisterForm />
-              )}
-
-              {authConfig?.demo_quick_login_enabled && (
-                <div className="pt-4 border-t border-slate-100 space-y-2.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold uppercase tracking-wider text-slate-400">
-                      Quick Role Access
-                    </span>
-                    <span className="text-slate-400 flex items-center gap-1">
-                      <ShieldCheck className="h-3 w-3 text-teal-600" /> Live JWT
-                    </span>
-                  </div>
-
-                  {quickErr && (
-                    <div className="p-2 rounded bg-red-50 border border-red-200 text-xs text-red-700">{quickErr}</div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {QUICK_USERS.map((qu) => (
-                      <button
-                        key={qu.username}
-                        type="button"
-                        disabled={quickLoading !== null}
-                        onClick={() => {
-                          if (qu.roleLabel === 'Admin') {
-                            localStorage.setItem('aqua_admin_mode', '1');
-                          } else {
-                            localStorage.removeItem('aqua_admin_mode');
-                          }
-                          void handleQuickRole(qu.username, qu.role);
-                        }}
-                        className="group text-left p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-[#0F2942]/40 hover:shadow-xs transition-all disabled:opacity-50"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-[#0F2942]">{qu.roleLabel}</span>
-                          <ArrowRight className="h-3 w-3 text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all" />
-                        </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5 truncate">
-                          {quickLoading === qu.username ? 'Signing in...' : qu.summary}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+            <div className="gsap-landing-hero flex flex-wrap items-center gap-5 text-[11px] font-medium text-[#6B6670] pt-1">
+              <span>° 1-Click Free Role Access</span>
+              <span>° XGBoost 96% + RF + LSTM</span>
+              <span>° 35 Maharashtra Districts</span>
             </div>
           </div>
-        </div>
-      </main>
 
-      {/* Clean Minimal Footer */}
-      <footer className="relative z-10 w-full max-w-6xl mx-auto px-6 pb-5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-        <span>Jal Netra · CGWB · Atal Bhujal Yojana · Maharashtra Groundwater Act</span>
-        <span>Nagpur &amp; Vidarbha Basin Evaluation</span>
-      </footer>
+          {/* Right Livo-Inspired Floating Dark Waveform Card + Crisp Auth Card */}
+          <div className="lg:col-span-6 space-y-3">
+            {/* Dark Jet-Black Live Signal Preview Pill (echoes the Livo waveform card) */}
+            <div className="gsap-landing-pill bg-[#0E0E12] text-white rounded-3xl p-4 shadow-[0_20px_50px_-15px_rgba(14,14,18,0.45)] flex items-center justify-between gap-4 border border-white/10">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#EC4899] to-[#F97316] text-white">
+                  <Sparkles className="h-2.5 w-2.5" /> Live DWLR &amp; CHIRPS Feed
+                </div>
+                <div className="text-sm font-semibold text-white">Nagpur Basin Telemetry Stream</div>
+                <div className="text-[11px] text-white/60">Fault isolation &lt;3s · Validated forecasting active</div>
+              </div>
+              {/* Crisp white miniature waveform bars */}
+              <div className="hidden sm:flex items-center gap-1 h-10 px-3 rounded-2xl bg-white/[0.06] border border-white/10">
+                {[0.4, 0.9, 0.6, 1.0, 0.5, 0.85, 0.45, 0.95, 0.55].map((h, i) => (
+                  <span
+                    key={i}
+                    className="w-0.5 rounded-full bg-gradient-to-t from-[#EC4899] to-white aqua-eq-bar"
+                    style={{ height: `${Math.round(h * 28)}px`, animationDelay: `${i * 0.08}s` }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* White Rounded Auth & One-Click Role Card */}
+            <div className="gsap-landing-card bg-white border border-[#ECE2E7] rounded-3xl shadow-[0_24px_60px_-18px_rgba(139,92,246,0.2)] overflow-hidden">
+              <div className="flex border-b border-[#ECE2E7] bg-[#FDF7F9] text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setTab('login')}
+                  className={`flex-1 py-3 flex items-center justify-center gap-1.5 transition-colors ${
+                    tab === 'login'
+                      ? 'bg-white text-[#111116] border-b-2 border-[#EC4899]'
+                      : 'text-[#6B6670] hover:text-[#111116]'
+                  }`}
+                >
+                  <Lock className="h-3.5 w-3.5" /> {t('authentication.signIn')}
+                </button>
+                {authConfig?.self_registration_enabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('register')}
+                    className={`flex-1 py-3 flex items-center justify-center gap-1.5 transition-colors ${
+                      tab === 'register'
+                        ? 'bg-white text-[#111116] border-b-2 border-[#EC4899]'
+                        : 'text-[#6B6670] hover:text-[#111116]'
+                    }`}
+                  >
+                    <UserPlus className="h-3.5 w-3.5" /> {t('authentication.createAccount')}
+                  </button>
+                )}
+              </div>
+
+              <div className="p-6 space-y-5">
+                {sessionNotice && (
+                  <div className="p-2.5 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs text-[#9A3412] flex items-center justify-between gap-2">
+                    <span>{sessionNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSessionNotice(null)}
+                      className="font-semibold hover:underline shrink-0"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+
+                {authConfig?.demo_quick_login_enabled !== false && (
+                  <div className="pb-4 border-b border-[#F3EAEE] space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold uppercase tracking-wider livo-gradient-text">
+                        {t('authentication.instantSignIn')}
+                      </span>
+                      <span className="text-[#047857] font-semibold flex items-center gap-1">
+                        <ShieldCheck className="h-3 w-3" /> {t('authentication.freeJwt')}
+                      </span>
+                    </div>
+
+                    {quickErr && (
+                      <div className="p-2 rounded-xl bg-[#FFF1F2] border border-[#FECDD3] text-xs text-[#BE123C]">
+                        {quickErr}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {QUICK_USERS.map((qu, idx) => (
+                        <button
+                          key={qu.roleLabel}
+                          type="button"
+                          disabled={quickLoading !== null}
+                          onClick={() => {
+                            void handleQuickRole(qu.username, qu.role, {
+                              isAdmin: qu.roleLabel === 'Admin',
+                              key: qu.roleLabel,
+                            });
+                          }}
+                          className={`group text-left p-2.5 rounded-2xl border transition-all disabled:opacity-50 ${
+                            idx === QUICK_USERS.length - 1 && QUICK_USERS.length % 2 === 1
+                              ? 'col-span-2 bg-gradient-to-r from-[#F5F3FF] via-[#FDF2F8] to-[#FFF7ED] border-[#DDD6FE] hover:border-[#EC4899]/50'
+                              : 'bg-[#FDF7F9] border-[#ECE2E7] hover:bg-white hover:border-[#8B5CF6]/45 hover:shadow-xs'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[#111116]">
+                              {qu.roleLabel === 'Admin'
+                                ? 'Admin'
+                                : t(`authentication.roleLabels.${qu.role}`, qu.roleLabel)}
+                            </span>
+                            <ArrowRight className="h-3 w-3 text-[#8C858E] group-hover:text-[#EC4899] rtl-flip-icon transition-all" />
+                          </div>
+                          <div className="text-[10px] text-[#6B6670] mt-0.5 truncate">
+                            {quickLoading === qu.roleLabel ? 'Signing in...' : qu.summary}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {tab === 'login' ? (
+                  <SignInForm submitLoginLabel={t('authentication.submitLogin')} />
+                ) : (
+                  <RegisterForm />
+                )}
+              </div>
+            </div>
+          </div>
+        </main>
+
+        {/* Bottom Clean White Partner Strip (exact Livo footer composition) */}
+        <footer className="bg-white border-t border-[#ECE2E7] px-6 sm:px-10 py-5 space-y-3">
+          <div className="text-center text-xs text-[#6B6670] flex flex-wrap items-center justify-center gap-2">
+            <span>Full hydro-climate &amp; drought intelligence for Nagpur &amp; 35 Maharashtra districts —</span>
+            <button
+              type="button"
+              onClick={() => void handleQuickRole('drought', 'drought_detection', { isAdmin: false, key: 'drought' })}
+              className="inline-flex items-center gap-1 font-semibold livo-gradient-text hover:underline"
+            >
+              Launch Drought AI <ArrowRight className="h-3 w-3 text-[#F97316]" />
+            </button>
+          </div>
+          <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-around gap-6 text-xs font-bold text-[#111116]/80 tracking-tight pt-1">
+            <span>CGWB DWLR</span>
+            <span>CHIRPS + MODIS</span>
+            <span>GLDAS Soil Moisture</span>
+            <span>XGBoost · RF · LSTM</span>
+            <span>Atal Bhujal Yojana</span>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 };

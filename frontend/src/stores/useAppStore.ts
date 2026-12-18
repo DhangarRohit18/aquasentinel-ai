@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type { AuthConfig, AuthUser, NavPageId } from '../types';
-import type { UiLang } from '../utils/i18n';
+import { switchAppLanguage } from '../i18n';
+import { LANGUAGE_META_MAP } from '../i18n/languageConfig';
+import { detectInitialLanguage } from '../i18n/languageDetector';
 
 interface AppState {
   token: string | null;
@@ -10,26 +12,43 @@ interface AppState {
   authConfig: AuthConfig | null;
   authModalOpen: boolean;
   sessionNotice: string | null;
+  adminMode: boolean;
   activePage: NavPageId;
   selectedStationCode: string;
-  uiLang: UiLang;
-  isTranslating: boolean;
+  uiLang: string;
   setAuth: (token: string, user: AuthUser, refreshToken?: string | null, expiresInSec?: number) => void;
   clearAuth: (notice?: string | null) => void;
   setAuthConfig: (cfg: AuthConfig) => void;
   setAuthModalOpen: (open: boolean) => void;
   setSessionNotice: (notice: string | null) => void;
+  setAdminMode: (adminMode: boolean) => void;
   syncFromStorage: () => void;
   setActivePage: (page: NavPageId) => void;
   setSelectedStationCode: (code: string) => void;
-  setUiLang: (lang: UiLang) => void;
-  setIsTranslating: (v: boolean) => void;
+  setUiLang: (lang: string) => void;
 }
+
+const ACTIVE_ROLES = new Set<string>([
+  'policymaker',
+  'researcher',
+  'water_manager',
+  'field_officer',
+  'drought_detection',
+]);
 
 function readJsonUser(): AuthUser | null {
   try {
     const raw = typeof window !== 'undefined' ? localStorage.getItem('aqua_user') : null;
-    return raw ? (JSON.parse(raw) as AuthUser) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthUser;
+    if (!parsed?.role || !ACTIVE_ROLES.has(parsed.role)) {
+      localStorage.removeItem('aqua_token');
+      localStorage.removeItem('aqua_refresh_token');
+      localStorage.removeItem('aqua_expires_at');
+      localStorage.removeItem('aqua_user');
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -46,10 +65,23 @@ function readExpiresAt(): number | null {
 
 const storedToken = typeof window !== 'undefined' ? localStorage.getItem('aqua_token') : null;
 const storedRefresh = typeof window !== 'undefined' ? localStorage.getItem('aqua_refresh_token') : null;
-const rawLang = typeof window !== 'undefined' ? localStorage.getItem('aqua_ui_lang') : null;
-const storedLang: UiLang = rawLang && rawLang.length >= 2 && rawLang.length <= 8 ? rawLang : 'en';
+const storedLang: string = detectInitialLanguage();
 
-export const useAppStore = create<AppState>((set) => ({
+function readInitialAdminMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return localStorage.getItem('aqua_admin_mode') === '1' || window.location.hash === '#/admin' || window.location.hash === '#admin';
+}
+
+function readInitialActivePage(): NavPageId {
+  if (typeof window === 'undefined') return 'jalrakshak-overview';
+  const fromHash = window.location.hash.replace(/^#\/?/, '').trim();
+  if (fromHash && fromHash !== 'admin') return fromHash as NavPageId;
+  const fromStorage = localStorage.getItem('aqua_active_page');
+  if (fromStorage && fromStorage !== 'admin') return fromStorage as NavPageId;
+  return 'jalrakshak-overview';
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
   token: storedToken,
   refreshToken: storedRefresh,
   expiresAt: readExpiresAt(),
@@ -57,10 +89,10 @@ export const useAppStore = create<AppState>((set) => ({
   authConfig: null,
   authModalOpen: false,
   sessionNotice: null,
-  activePage: 'overview',
+  adminMode: readInitialAdminMode(),
+  activePage: readInitialActivePage(),
   selectedStationCode: 'NGP-NAG-01',
   uiLang: storedLang,
-  isTranslating: false,
   setAuth: (token, user, refreshToken, expiresInSec) => {
     localStorage.setItem('aqua_token', token);
     localStorage.setItem('aqua_user', JSON.stringify(user));
@@ -82,28 +114,57 @@ export const useAppStore = create<AppState>((set) => ({
     localStorage.removeItem('aqua_refresh_token');
     localStorage.removeItem('aqua_expires_at');
     localStorage.removeItem('aqua_user');
-    set({ token: null, refreshToken: null, expiresAt: null, user: null, sessionNotice: notice });
+    localStorage.removeItem('aqua_admin_mode');
+    if (typeof window !== 'undefined' && (window.location.hash === '#/admin' || window.location.hash === '#admin')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    set({ token: null, refreshToken: null, expiresAt: null, user: null, adminMode: false, sessionNotice: notice });
   },
   setAuthConfig: (authConfig) => set({ authConfig }),
   setAuthModalOpen: (authModalOpen) => set({ authModalOpen }),
   setSessionNotice: (sessionNotice) => set({ sessionNotice }),
+  setAdminMode: (adminMode) => {
+    try {
+      if (adminMode) {
+        localStorage.setItem('aqua_admin_mode', '1');
+        if (typeof window !== 'undefined' && window.location.hash !== '#/admin') {
+          window.history.replaceState(null, '', '#/admin');
+        }
+      } else {
+        localStorage.removeItem('aqua_admin_mode');
+        if (typeof window !== 'undefined' && (window.location.hash === '#/admin' || window.location.hash === '#admin')) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+      }
+    } catch {
+      // ignore storage/history errors
+    }
+    set({ adminMode });
+  },
   syncFromStorage: () => {
     set({
       token: localStorage.getItem('aqua_token'),
       refreshToken: localStorage.getItem('aqua_refresh_token'),
       expiresAt: readExpiresAt(),
       user: readJsonUser(),
+      adminMode: localStorage.getItem('aqua_admin_mode') === '1',
     });
   },
-  setActivePage: (activePage) => set({ activePage }),
+  setActivePage: (activePage) => {
+    try {
+      localStorage.setItem('aqua_active_page', activePage);
+      if (typeof window !== 'undefined' && !get().adminMode && window.location.hash !== `#${activePage}`) {
+        window.history.replaceState(null, '', `#${activePage}`);
+      }
+    } catch {
+      // ignore storage/history errors
+    }
+    set({ activePage });
+  },
   setSelectedStationCode: (selectedStationCode) => set({ selectedStationCode }),
   setUiLang: (uiLang) => {
-    try {
-      localStorage.setItem('aqua_ui_lang', uiLang);
-    } catch {
-      // ignore storage errors
-    }
-    set({ uiLang });
+    const safeLang = LANGUAGE_META_MAP[uiLang] ? uiLang : 'en';
+    void switchAppLanguage(safeLang);
+    set({ uiLang: safeLang });
   },
-  setIsTranslating: (isTranslating) => set({ isTranslating }),
 }));

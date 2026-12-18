@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { loginRole, registerAccount } from '../services/api';
 import { useAppStore } from '../stores/useAppStore';
 import { ROLE_DEFAULT_PAGES } from '../utils/roles';
@@ -13,6 +14,7 @@ export const SignInForm: React.FC<AuthFormProps> = ({
   onSuccess,
   submitLoginLabel = 'Sign In',
 }) => {
+  const { t } = useTranslation();
   const { setAuth, setActivePage } = useAppStore();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -41,30 +43,31 @@ export const SignInForm: React.FC<AuthFormProps> = ({
     <form onSubmit={handleSubmit} className="space-y-3.5">
       {err && <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{err}</div>}
       <div>
-        <label className="block text-xs font-medium text-slate-700 mb-1">Username or Email</label>
+        <label className="block text-xs font-medium text-[#322F37] mb-1">{t('authentication.usernameOrEmail')}</label>
         <input
           required
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
-          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0F2942]/15 focus:border-[#0F2942]"
+          className="w-full px-3 py-2 border border-[#E4D8DF] rounded-xl text-sm"
           placeholder="policymaker or email@aquasentinel.gov.in"
         />
       </div>
       <div>
-        <label className="block text-xs font-medium text-slate-700 mb-1">Password</label>
+        <label className="block text-xs font-medium text-[#322F37] mb-1">{t('authentication.password')}</label>
         <div className="relative">
           <input
             required
             type={showPw ? 'text' : 'password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm pr-9 bg-white focus:outline-none focus:ring-2 focus:ring-[#0F2942]/15 focus:border-[#0F2942]"
-            placeholder="Enter password"
+            className="w-full px-3 py-2 border border-[#E4D8DF] rounded-xl text-sm pe-9"
+            placeholder={t('authentication.password')}
           />
           <button
             type="button"
             onClick={() => setShowPw((v) => !v)}
-            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
+            className="absolute inset-inline-end-2.5 top-2.5 text-[#8C858E] hover:text-[#111116]"
+            style={{ insetInlineEnd: '0.625rem' }}
             title="Toggle password visibility"
           >
             {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -74,7 +77,7 @@ export const SignInForm: React.FC<AuthFormProps> = ({
       <button
         type="submit"
         disabled={loading}
-        className="w-full py-2.5 rounded-lg bg-[#0F2942] text-white text-sm font-semibold hover:bg-[#163A5F] disabled:opacity-50 transition-colors"
+        className="w-full py-2.5 rounded-2xl livo-gradient-btn text-sm font-semibold disabled:opacity-50"
       >
         {loading ? 'Signing in...' : submitLoginLabel}
       </button>
@@ -87,7 +90,7 @@ export const RegisterForm: React.FC<AuthFormProps> = ({ onSuccess }) => {
   const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regFullName, setRegFullName] = useState('');
-  const [regRole, setRegRole] = useState<'researcher' | 'water_manager' | 'field_officer'>('researcher');
+  const [regRole, setRegRole] = useState<'researcher' | 'water_manager' | 'field_officer' | 'drought_detection'>('researcher');
   const [regDistrict, setRegDistrict] = useState('Nagpur');
   const [regLang, setRegLang] = useState('en');
   const [regPassword, setRegPassword] = useState('');
@@ -178,6 +181,7 @@ export const RegisterForm: React.FC<AuthFormProps> = ({ onSuccess }) => {
             <option value="researcher">Researcher</option>
             <option value="water_manager">Water Manager</option>
             <option value="field_officer">Field Officer</option>
+            <option value="drought_detection">Drought Detection</option>
           </select>
         </div>
         <div>
@@ -223,7 +227,7 @@ export const RegisterForm: React.FC<AuthFormProps> = ({ onSuccess }) => {
       <button
         type="submit"
         disabled={loading}
-        className="w-full py-2.5 rounded-lg bg-[#0F2942] text-white font-semibold hover:bg-[#163A5F] disabled:opacity-50 transition-colors"
+        className="w-full py-2.5 rounded-2xl livo-gradient-btn font-semibold disabled:opacity-50"
       >
         {loading ? 'Creating account...' : 'Create Account'}
       </button>

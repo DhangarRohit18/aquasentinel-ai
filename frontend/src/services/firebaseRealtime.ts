@@ -1,8 +1,7 @@
 /**
  * Real-time Firebase Realtime Database bridge for AquaSentinel AI.
- * Uses native Server-Sent Events (EventSource) on Firebase RTDB REST streams
- * plus BroadcastChannel & REST PUT for instantaneous cross-role dashboard sync
- * and bidirectional web <-> Android APK telemetry control.
+ * Uses native Server-Sent Events (EventSource) on Firebase RTDB REST stream
+ * plus REST PUT for bidirectional web <-> Android APK telemetry control.
  */
 
 export const FIREBASE_CONFIG = {
@@ -31,55 +30,9 @@ export interface FirebaseLiveSignal {
   seq?: number;
 }
 
-export interface DashboardSyncEvent {
-  event_id: string;
-  event_type: string;
-  actor_role: string;
-  actor_name: string;
-  station_code?: string | null;
-  entity_id?: string | null;
-  status?: string | null;
-  summary: string;
-  target_roles?: string[];
-  triggered_at: string;
-}
-
-export interface PolicymakerDecisionEvent {
-  decision_id: string;
-  station_code: string;
-  action: string;
-  decision: string;
-  policymaker_phone?: string;
-  decided_at: string;
-}
-
-export interface PolicymakerAlertMessage {
-  event_id: string;
-  event_type: string;
-  station_code: string;
-  station_name: string;
-  district: string;
-  taluka: string;
-  risk_level: string;
-  observed_depth_m: number;
-  threshold_label: string;
-  threshold_value_m: number;
-  breach_margin_m: number;
-  faults_filtered: number;
-  alert_id: string;
-  ticket_code?: string | null;
-  message: string;
-  summary: string;
-  triggered_at: string;
-}
-
 export type StreamConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'error';
 
-export const TAB_SYNC_CHANNEL = 'aquasentinel_tab_sync';
 const LIVE_SIGNAL_ENDPOINT = `${FIREBASE_CONFIG.databaseURL}/aquasentinel/live_signal.json`;
-const DASHBOARD_SYNC_ENDPOINT = `${FIREBASE_CONFIG.databaseURL}/aquasentinel/dashboard_sync.json`;
-const POLICYMAKER_DECISION_ENDPOINT = `${FIREBASE_CONFIG.databaseURL}/aquasentinel/policymaker_decision.json`;
-const POLICYMAKER_ALERTS_ENDPOINT = `${FIREBASE_CONFIG.databaseURL}/aquasentinel/policymaker_alerts.json`;
 
 function parseSignal(raw: unknown): FirebaseLiveSignal | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -95,7 +48,7 @@ function parseSignal(raw: unknown): FirebaseLiveSignal | null {
   const stationCode =
     typeof obj.station_code === 'string' && obj.station_code.trim()
       ? obj.station_code
-      : 'NGP-NAG-01';
+      : 'AS-NAG-001';
   const triggeredAt =
     typeof obj.triggered_at === 'string' && obj.triggered_at
       ? obj.triggered_at
@@ -119,59 +72,23 @@ function parseSignal(raw: unknown): FirebaseLiveSignal | null {
   };
 }
 
-function parseDashboardSync(raw: unknown): DashboardSyncEvent | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  if (!obj.event_type && !obj.summary) return null;
-  const triggeredAt =
-    typeof obj.triggered_at === 'string' && obj.triggered_at
-      ? obj.triggered_at
-      : new Date().toISOString();
-  return {
-    event_id: typeof obj.event_id === 'string' && obj.event_id ? obj.event_id : `sync_${triggeredAt}`,
-    event_type: String(obj.event_type || 'STATE_UPDATED'),
-    actor_role: String(obj.actor_role || 'system'),
-    actor_name: String(obj.actor_name || 'Dashboard User'),
-    station_code: typeof obj.station_code === 'string' ? obj.station_code : null,
-    entity_id: typeof obj.entity_id === 'string' ? obj.entity_id : null,
-    status: typeof obj.status === 'string' ? obj.status : null,
-    summary: String(obj.summary || 'Dashboard state updated'),
-    target_roles: Array.isArray(obj.target_roles) ? obj.target_roles.map(String) : undefined,
-    triggered_at: triggeredAt,
-  };
-}
-
-function parsePolicymakerDecision(raw: unknown): PolicymakerDecisionEvent | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  if (!obj.decision_id || !obj.action) return null;
-  return {
-    decision_id: String(obj.decision_id),
-    station_code: String(obj.station_code || 'NGP-NAG-01'),
-    action: String(obj.action),
-    decision: String(obj.decision || obj.action),
-    policymaker_phone: typeof obj.policymaker_phone === 'string' ? obj.policymaker_phone : undefined,
-    decided_at: typeof obj.decided_at === 'string' ? obj.decided_at : new Date().toISOString(),
-  };
-}
-
-function subscribeSseJson<T extends object>(
-  endpoint: string,
-  parser: (raw: unknown) => T | null,
-  onData: (value: T | null) => void,
+export function subscribeFirebaseLiveSignal(
+  onSignal: (signal: FirebaseLiveSignal | null) => void,
   onStatus?: (status: StreamConnectionStatus, message?: string) => void
 ): () => void {
   let closed = false;
   let es: EventSource | null = null;
-  let current: T | null = null;
+  let current: FirebaseLiveSignal | null = null;
 
   const connect = () => {
     if (closed) return;
     onStatus?.('connecting');
     try {
-      es = new EventSource(endpoint);
+      es = new EventSource(LIVE_SIGNAL_ENDPOINT);
+
       es.onopen = () => {
-        if (!closed) onStatus?.('connected');
+        if (closed) return;
+        onStatus?.('connected');
       };
 
       const handlePut = (ev: MessageEvent) => {
@@ -180,15 +97,20 @@ function subscribeSseJson<T extends object>(
         try {
           const parsed = JSON.parse(ev.data) as { path?: string; data?: unknown };
           if (parsed.path === '/' || !parsed.path) {
-            current = parsed.data === null ? null : parser(parsed.data);
-            onData(current);
+            if (parsed.data === null) {
+              current = null;
+              onSignal(null);
+            } else {
+              current = parseSignal(parsed.data);
+              onSignal(current);
+            }
           } else if (parsed.path && current) {
             const key = parsed.path.replace(/^\//, '');
-            current = parser({ ...(current as Record<string, unknown>), [key]: parsed.data });
-            onData(current);
+            current = parseSignal({ ...current, [key]: parsed.data });
+            onSignal(current);
           }
         } catch {
-          // Ignore malformed frames
+          // Ignore malformed keepalive frames
         }
       };
 
@@ -196,10 +118,10 @@ function subscribeSseJson<T extends object>(
         if (closed) return;
         onStatus?.('connected');
         try {
-          const parsed = JSON.parse(ev.data) as { data?: Record<string, unknown> };
+          const parsed = JSON.parse(ev.data) as { path?: string; data?: Record<string, unknown> };
           if (parsed.data && typeof parsed.data === 'object') {
-            current = parser({ ...(current as Record<string, unknown> | null), ...parsed.data });
-            onData(current);
+            current = parseSignal({ ...(current ?? {}), ...parsed.data });
+            onSignal(current);
           }
         } catch {
           // Ignore malformed frames
@@ -208,8 +130,10 @@ function subscribeSseJson<T extends object>(
 
       es.addEventListener('put', handlePut as EventListener);
       es.addEventListener('patch', handlePatch as EventListener);
+
       es.onerror = () => {
-        if (!closed) onStatus?.('reconnecting', 'Firebase RTDB SSE reconnecting...');
+        if (closed) return;
+        onStatus?.('reconnecting', 'Firebase RTDB SSE reconnecting...');
       };
     } catch (err) {
       onStatus?.('error', err instanceof Error ? err.message : 'Unable to open Firebase stream');
@@ -217,6 +141,7 @@ function subscribeSseJson<T extends object>(
   };
 
   connect();
+
   return () => {
     closed = true;
     es?.close();
@@ -224,90 +149,9 @@ function subscribeSseJson<T extends object>(
   };
 }
 
-export function subscribeFirebaseLiveSignal(
-  onSignal: (signal: FirebaseLiveSignal | null) => void,
-  onStatus?: (status: StreamConnectionStatus, message?: string) => void
-): () => void {
-  return subscribeSseJson(LIVE_SIGNAL_ENDPOINT, parseSignal, onSignal, onStatus);
-}
-
-export function subscribeDashboardSync(
-  onSync: (event: DashboardSyncEvent | null) => void,
-  onStatus?: (status: StreamConnectionStatus, message?: string) => void
-): () => void {
-  return subscribeSseJson(DASHBOARD_SYNC_ENDPOINT, parseDashboardSync, onSync, onStatus);
-}
-
-export function subscribePolicymakerDecision(
-  onDecision: (decision: PolicymakerDecisionEvent | null) => void
-): () => void {
-  return subscribeSseJson(POLICYMAKER_DECISION_ENDPOINT, parsePolicymakerDecision, onDecision);
-}
-
-function parsePolicymakerAlert(raw: unknown): PolicymakerAlertMessage | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  if (!obj.station_code || !obj.message) return null;
-  return {
-    event_id: String(obj.event_id || `pm_${obj.triggered_at || Date.now()}`),
-    event_type: String(obj.event_type || 'POLICYMAKER_THRESHOLD_BREACH'),
-    station_code: String(obj.station_code),
-    station_name: String(obj.station_name || obj.station_code),
-    district: String(obj.district || 'Nagpur'),
-    taluka: String(obj.taluka || 'Nagpur'),
-    risk_level: String(obj.risk_level || 'EMERGENCY'),
-    observed_depth_m: Number(obj.observed_depth_m ?? 0),
-    threshold_label: String(obj.threshold_label || 'Emergency'),
-    threshold_value_m: Number(obj.threshold_value_m ?? 18),
-    breach_margin_m: Number(obj.breach_margin_m ?? 0),
-    faults_filtered: Number(obj.faults_filtered ?? 0),
-    alert_id: String(obj.alert_id || ''),
-    ticket_code: typeof obj.ticket_code === 'string' ? obj.ticket_code : null,
-    message: String(obj.message),
-    summary: String(obj.summary || obj.message),
-    triggered_at: String(obj.triggered_at || new Date().toISOString()),
-  };
-}
-
-export function subscribePolicymakerAlerts(
-  onAlert: (alert: PolicymakerAlertMessage | null) => void
-): () => void {
-  return subscribeSseJson(POLICYMAKER_ALERTS_ENDPOINT, parsePolicymakerAlert, onAlert);
-}
-
-export function pushDashboardSync(
-  event: Omit<DashboardSyncEvent, 'event_id' | 'triggered_at'>
-): DashboardSyncEvent {
-  const payload: DashboardSyncEvent = {
-    event_id: `sync_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    triggered_at: new Date().toISOString(),
-    ...event,
-  };
-
-  try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      const ch = new BroadcastChannel(TAB_SYNC_CHANNEL);
-      ch.postMessage(payload);
-      ch.close();
-    }
-  } catch {
-    // ignore BroadcastChannel errors in unsupported contexts
-  }
-
-  void fetch(DASHBOARD_SYNC_ENDPOINT, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }).catch(() => {
-    // non-blocking best-effort cloud sync
-  });
-
-  return payload;
-}
-
 export async function pushFirebaseSignal(
   mode: LiveSignalMode,
-  stationCode = 'NGP-NAG-01',
+  stationCode = 'AS-NAG-001',
   source = 'web_dashboard'
 ): Promise<FirebaseLiveSignal> {
   const presets: Record<LiveSignalMode, { depth: number; discharge: number; label: string }> = {

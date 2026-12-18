@@ -4,7 +4,8 @@ import { Layout } from './components/Layout';
 import { LoginLandingPage } from './components/LoginLandingPage';
 import { FirebaseLiveMonitor } from './components/FirebaseLiveMonitor';
 import { DroughtAlertMonitor } from './components/DroughtAlertMonitor';
-import { GoogleTranslateSync } from './components/GoogleTranslateSync';
+import { AdminDashboardShell } from './features/admin/AdminDashboardShell';
+import { GoogleTranslateBridge } from './components/GoogleTranslateBridge';
 import { useAppStore } from './stores/useAppStore';
 import { fetchAuthConfig, fetchCurrentUser, refreshAccessToken } from './services/api';
 import { OverviewPage } from './features/dashboard/OverviewPage';
@@ -22,9 +23,21 @@ import {
   MultilingualAlertsPage,
   ReportsPage,
 } from './features/field-operations/FieldMultilingualReportsPages';
-import { AdministrationPage, EvaluationLabPage } from './features/evaluation/EvaluationAndAdminPages';
-import { RealTimeIoTNodePage } from './features/iot/RealTimeIoTNodePage';
-import { AdminDashboardShell } from './features/admin/AdminDashboardShell';
+import { EvaluationLabPage, AdministrationPage } from './features/evaluation/EvaluationAndAdminPages';
+import { DroughtDetectionPage } from './features/drought/DroughtDetectionPage';
+import {
+  VidarbhaForecastPage,
+  VidarbhaOverviewPage,
+} from './features/jalrakshak/VidarbhaOverviewAndForecast';
+import {
+  VidarbhaAgriPage,
+  VidarbhaGroundwaterPage,
+} from './features/jalrakshak/VidarbhaGwAndAgri';
+import {
+  VidarbhaDataModelsPage,
+  VidarbhaPlanningPage,
+} from './features/jalrakshak/VidarbhaDataModelsAndPlanning';
+import { JalSankatWorkspace } from './features/jalsankat/JalSankatWorkspace';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -98,10 +111,27 @@ const AuthLifecycleSync: React.FC = () => {
 };
 
 const ActiveView: React.FC = () => {
-  const activePage = useAppStore((s) => s.activePage);
+  const { activePage, setActivePage } = useAppStore();
+  if (activePage.startsWith('jalsankat-')) {
+    return <JalSankatWorkspace activePage={activePage} onNavigate={setActivePage} />;
+  }
   switch (activePage) {
+    case 'jalrakshak-overview':
+      return <VidarbhaOverviewPage />;
+    case 'jalrakshak-forecast':
+      return <VidarbhaForecastPage />;
+    case 'jalrakshak-groundwater':
+      return <VidarbhaGroundwaterPage />;
+    case 'jalrakshak-agri':
+      return <VidarbhaAgriPage />;
+    case 'jalrakshak-models':
+      return <VidarbhaDataModelsPage />;
+    case 'jalrakshak-planning':
+      return <VidarbhaPlanningPage />;
     case 'overview':
       return <OverviewPage />;
+    case 'drought-detection':
+      return <DroughtDetectionPage />;
     case 'gis':
       return <NagpurGisMap />;
     case 'monitoring':
@@ -130,8 +160,6 @@ const ActiveView: React.FC = () => {
       return <ReportsPage />;
     case 'evaluation-lab':
       return <EvaluationLabPage />;
-    case 'realtime-iot':
-      return <RealTimeIoTNodePage />;
     case 'administration':
       return <AdministrationPage />;
     default:
@@ -141,10 +169,25 @@ const ActiveView: React.FC = () => {
 
 const AppContent: React.FC = () => {
   const user = useAppStore((s) => s.user);
+  const adminMode = useAppStore((s) => s.adminMode);
+  const setAdminMode = useAppStore((s) => s.setAdminMode);
+
+  useEffect(() => {
+    const syncHash = () => {
+      const hash = window.location.hash;
+      if (hash === '#/admin' || hash === '#admin') {
+        setAdminMode(true);
+      }
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, [setAdminMode]);
+
   if (!user) {
     return <LoginLandingPage />;
   }
-  if (localStorage.getItem('aqua_admin_mode') === '1') {
+  if (adminMode) {
     return <AdminDashboardShell />;
   }
   return (
@@ -161,8 +204,8 @@ const AppContent: React.FC = () => {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <GoogleTranslateBridge />
       <AuthLifecycleSync />
-      <GoogleTranslateSync />
       <AppContent />
     </QueryClientProvider>
   );

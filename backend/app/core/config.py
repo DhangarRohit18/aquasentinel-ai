@@ -60,8 +60,19 @@ class Settings(BaseSettings):
     BHASHINI_USER_ID: str = ""
     BHASHINI_PIPELINE_ID: str = ""
     BHASHINI_API_URL: str = "https://dhruva-api.bhashini.gov.in/services/inference/pipeline"
+    BHASHINI_ULCA_URL: str = "https://meity-auth.ulcacontrib.org/ulca/apis/v0/model/getModelsPipeline"
     GOOGLE_TRANSLATE_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
+    IMD_API_KEY: str = ""
+    CDS_API_URL: str = "https://cds.climate.copernicus.eu/api"
+    CDS_API_KEY: str = ""
+    NASA_EARTHDATA_TOKEN: str = ""
+    CHIRPS_V3_BASE_URL: str = ""
+    GEE_SERVICE_ACCOUNT_JSON: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
     FIREBASE_DATABASE_URL: str = "https://hackkumbh-default-rtdb.firebaseio.com"
     FIREBASE_REALTIME_SYNC_ENABLED: bool = True
 

@@ -1,4 +1,3 @@
-import { pushDashboardSync } from './firebaseRealtime';
 import { useAppStore } from '../stores/useAppStore';
 import type { AuthConfig, AuthUser } from '../types';
 
@@ -82,55 +81,10 @@ export async function apiFetch<T = any>(path: string, init?: RequestInit, _retri
   }
 
   const ct = resp.headers.get('content-type') || '';
-  const result = ct.includes('application/json')
-    ? ((await resp.json()) as T)
-    : ((await resp.text()) as unknown as T);
-
-  const method = (init?.method || 'GET').toUpperCase();
-  const shouldSync =
-    method !== 'GET' &&
-    method !== 'HEAD' &&
-    (path.startsWith('/governance/') ||
-      path.startsWith('/telemetry/ingest') ||
-      path.startsWith('/analytics/forecasts/') ||
-      path.startsWith('/analytics/replay/')) &&
-    !path.startsWith('/governance/translate');
-
-  if (shouldSync) {
-    const actor = useAppStore.getState().user;
-    const obj = result && typeof result === 'object' ? (result as Record<string, any>) : {};
-    let eventType = 'DASHBOARD_UPDATED';
-    let summary = `${actor?.full_name || 'Operator'} updated ${path.split('?')[0]}`;
-
-    if (obj.ticket_code && obj.status) {
-      eventType = path.includes('/field-report') ? 'FIELD_REPORT_SUBMITTED' : 'TICKET_STATUS_UPDATED';
-      summary = `${actor?.full_name || 'Field Officer'}: Ticket ${obj.ticket_code} → ${obj.status}`;
-    } else if (obj.report_status && obj.ticket_status) {
-      eventType = 'REPORT_VERIFIED';
-      summary = `${actor?.full_name || 'Water Manager'} verified report (${obj.report_status} · Ticket ${obj.ticket_status})`;
-    } else if (obj.intervention_id || (path.includes('/interventions') && obj.status)) {
-      eventType = 'INTERVENTION_UPDATED';
-      summary = `${actor?.full_name || 'Policymaker'}: Intervention ${obj.station_code || ''} → ${obj.status || 'APPROVED'}`;
-    } else if (Array.isArray(obj.stations_processed)) {
-      eventType = 'TELEMETRY_INGESTED';
-      summary = `Telemetry ingested for ${obj.stations_processed.join(', ') || 'stations'} (${obj.valid_readings ?? 0} valid, ${obj.faults_filtered ?? 0} faults)`;
-    } else if (obj.scenario_id || path.startsWith('/analytics/replay/')) {
-      eventType = 'REPLAY_COMPLETED';
-      summary = `Crisis Replay completed (${obj.scenario_id || 'stage'}) — all dashboards synced`;
-    }
-
-    pushDashboardSync({
-      event_type: eventType,
-      actor_role: actor?.role || 'operator',
-      actor_name: actor?.full_name || 'Dashboard Operator',
-      station_code: typeof obj.station_code === 'string' ? obj.station_code : null,
-      entity_id: typeof obj.ticket_id === 'string' ? obj.ticket_id : typeof obj.id === 'string' ? obj.id : null,
-      status: typeof obj.status === 'string' ? obj.status : null,
-      summary,
-    });
+  if (ct.includes('application/json')) {
+    return (await resp.json()) as T;
   }
-
-  return result;
+  return (await resp.text()) as unknown as T;
 }
 
 export async function fetchAuthConfig() {
@@ -197,6 +151,69 @@ export async function changePassword(current_password: string, new_password: str
 export function downloadExportFile(endpoint: string, filename: string) {
   const token = useAppStore.getState().token;
   fetch(`${API_BASE}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+    .then((r) => {
+      if (!r.ok) throw new Error(`Export failed (${r.status})`);
+      return r.blob();
+    })
+    .then((blob) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+}
+
+const JS_API_BASE = '/api/jalsankat';
+
+export async function jalsankatFetch<T = any>(path: string, init?: RequestInit, _retried = false): Promise<T> {
+  const token = useAppStore.getState().token;
+  const headers = new Headers(init?.headers || {});
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (!(init?.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const resp = await fetch(`${JS_API_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (resp.status === 401 && !_retried && useAppStore.getState().refreshToken) {
+    const newTok = await refreshAccessToken();
+    if (newTok) {
+      return jalsankatFetch<T>(path, init, true);
+    }
+  }
+
+  if (!resp.ok) {
+    let msg = `HTTP ${resp.status}`;
+    try {
+      const errJson = await resp.json();
+      msg = errJson.detail || msg;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+
+  const ct = resp.headers.get('content-type') || '';
+  if (ct.includes('application/json')) {
+    return (await resp.json()) as T;
+  }
+  return (await resp.text()) as unknown as T;
+}
+
+export function jalsankatDownload(endpoint: string, filename: string) {
+  const token = useAppStore.getState().token;
+  fetch(`${JS_API_BASE}${endpoint}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
     .then((r) => {

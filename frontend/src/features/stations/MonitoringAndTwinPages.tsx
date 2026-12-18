@@ -11,10 +11,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, ExternalLink, ShieldAlert, UploadCloud } from 'lucide-react';
+import { UploadCloud } from 'lucide-react';
 import { formatFaultType, formatSensorHealth, formatTrend } from '../../utils/labels';
 import { tr } from '../../utils/i18n';
-import { alarmAudio } from '../../services/alarmAudio';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
 import type { StationSummary } from '../../types';
@@ -30,7 +29,7 @@ export const StationSelectorBar: React.FC = () => {
       <select
         value={selectedStationCode}
         onChange={(e) => setSelectedStationCode(e.target.value)}
-        className="px-3 py-1.5 border border-slate-300 rounded bg-white font-medium text-[#0F2942]"
+        className="px-3 py-1.5 border border-slate-300 rounded bg-white font-medium text-[#111116]"
       >
         {stations.map((s) => (
           <option key={s.station_code} value={s.station_code}>
@@ -44,43 +43,20 @@ export const StationSelectorBar: React.FC = () => {
 
 export const DwlrMonitoringPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { selectedStationCode, setSelectedStationCode, setActivePage, user, uiLang } = useAppStore();
+  const { selectedStationCode, setSelectedStationCode, user, uiLang } = useAppStore();
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [ingestResult, setIngestResult] = useState<any>(null);
   const [ingestErr, setIngestErr] = useState<string | null>(null);
-  const [tableFilter, setTableFilter] = useState<'all' | 'faults' | 'depletion'>('all');
+  const [tableFilter, setTableFilter] = useState<'all' | 'faults'>('all');
 
   const { data: readings } = useQuery({
     queryKey: ['validated-readings', selectedStationCode],
     queryFn: () => apiFetch(`/telemetry/validated-readings?station_code=${selectedStationCode}&limit=120`),
   });
 
-  const { data: allAlerts } = useQuery<any[]>({
-    queryKey: ['alerts'],
-    queryFn: () => apiFetch('/governance/alerts'),
-  });
-
   const allReadings = readings || [];
   const faultReadings = allReadings.filter((r: any) => r.qc_status !== 'VALID');
-  const depletionReadings = allReadings.filter(
-    (r: any) => r.qc_status === 'VALID' && (r.depletion_score ?? 0) >= 0.65
-  );
-  const displayedReadings =
-    tableFilter === 'faults'
-      ? faultReadings
-      : tableFilter === 'depletion'
-        ? depletionReadings
-        : allReadings;
-
-  const activeStationAlerts = useMemo(
-    () =>
-      (allAlerts || []).filter(
-        (a: any) =>
-          a.station_code === selectedStationCode &&
-          !['CLOSED', 'RESOLVED'].includes(a.status)
-      ),
-    [allAlerts, selectedStationCode]
-  );
+  const displayedReadings = tableFilter === 'faults' ? faultReadings : allReadings;
 
   const csvMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -98,32 +74,16 @@ export const DwlrMonitoringPage: React.FC = () => {
       if (targetStation) {
         setSelectedStationCode(targetStation);
       }
-      const freshBreach = (res?.downstream || []).find(
-        (d: any) =>
-          d?.alert_id &&
-          d?.alert_category !== 'SENSOR_FAULT' &&
-          ['WARNING', 'CRITICAL', 'EMERGENCY'].includes(d?.risk_level)
-      );
-      if (freshBreach) {
-        void alarmAudio.startAlarmBeep(`alert_${freshBreach.alert_id}`);
-      }
       queryClient.invalidateQueries();
     },
     onError: (e: any) => setIngestErr(e.message),
   });
 
-  const ingestAlertsToShow: any[] = useMemo(() => {
-    if (!ingestResult) return [];
-    const fresh = (ingestResult.downstream || []).filter((d: any) => d?.alert_id);
-    if (fresh.length > 0) return fresh;
-    return ingestResult.existing_alerts || [];
-  }, [ingestResult]);
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('monitoringTitle', uiLang)}</h1>
+          <h1 className="text-lg font-semibold text-[#111116]">{tr('monitoringTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">{tr('monitoringSub', uiLang)}</p>
         </div>
         <StationSelectorBar />
@@ -133,7 +93,7 @@ export const DwlrMonitoringPage: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-[#0F2942]">Upload Station CSV</h2>
+            <h2 className="text-sm font-semibold text-[#111116]">Upload Station CSV</h2>
             <p className="text-xs text-slate-500">
               Upload a 6-hourly sensor CSV to filter faults, update forecasts, and check risk.
             </p>
@@ -148,7 +108,7 @@ export const DwlrMonitoringPage: React.FC = () => {
             <button
               disabled={!csvFile || csvMutation.isPending || !user}
               onClick={() => csvFile && csvMutation.mutate(csvFile)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0F2942] text-white text-xs font-medium disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0E0E12] text-white text-xs font-medium disabled:opacity-50"
             >
               <UploadCloud className="h-3.5 w-3.5" />
               {csvMutation.isPending ? 'Processing...' : 'Ingest & Evaluate'}
@@ -181,139 +141,30 @@ export const DwlrMonitoringPage: React.FC = () => {
             )}
           </div>
         )}
-        {ingestAlertsToShow.length > 0 && (
-          <div className="space-y-2">
-            {ingestAlertsToShow.map((al: any) => {
-              const isSensorFault = al.alert_category === 'SENSOR_FAULT';
-              return (
-                <div
-                  key={al.alert_id || al.station_code}
-                  className={`p-3 rounded-lg border text-xs flex flex-wrap items-start justify-between gap-3 ${
-                    isSensorFault
-                      ? 'bg-amber-50 border-amber-300 text-amber-950'
-                      : 'bg-red-50 border-red-300 text-red-950'
-                  }`}
-                >
-                  <div className="space-y-1 flex-1 min-w-[240px]">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      {isSensorFault ? (
-                        <ShieldAlert className="h-4 w-4 text-amber-700 shrink-0" />
-                      ) : (
-                        <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
-                      )}
-                      <span>
-                        {al.alert_title ||
-                          (isSensorFault
-                            ? `[SENSOR SPIKE ALERT] Fault Quarantined at ${al.station_code}`
-                            : `[${al.risk_level || 'CRITICAL'}] Water-Level Breach Alert at ${al.station_code}`)}
-                      </span>
-                    </div>
-                    {(al.alert_summary || al.recommended_intervention) && (
-                      <p className="text-[11px] leading-relaxed opacity-90">
-                        {al.alert_summary || al.recommended_intervention}
-                      </p>
-                    )}
-                    {al.ticket?.ticket_code && (
-                      <div className="text-[11px] font-semibold">
-                        Field Ticket: <span className="font-mono">{al.ticket.ticket_code}</span> ({al.ticket.status})
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => setActivePage(user?.role === 'field_officer' ? 'field-operations' : 'crisis-command')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] font-semibold shrink-0 ${
-                      isSensorFault
-                        ? 'bg-amber-700 text-white hover:bg-amber-800'
-                        : 'bg-red-600 text-white hover:bg-red-700'
-                    }`}
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    {user?.role === 'field_officer' ? 'Open Field Ticket' : 'Open Crisis Alert'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
-
-      {/* Active Station Alerts (always visible when selected station has open breach / sensor spike alerts) */}
-      {ingestAlertsToShow.length === 0 && activeStationAlerts.length > 0 && (
-        <div className="space-y-2">
-          {activeStationAlerts.map((al: any) => {
-            const isSensorFault = al.alert_category === 'SENSOR_FAULT';
-            return (
-              <div
-                key={al.id}
-                className={`p-3 rounded-lg border text-xs flex flex-wrap items-start justify-between gap-3 ${
-                  isSensorFault
-                    ? 'bg-amber-50 border-amber-300 text-amber-950'
-                    : 'bg-red-50 border-red-300 text-red-950'
-                }`}
-              >
-                <div className="space-y-0.5 flex-1 min-w-[240px]">
-                  <div className="flex items-center gap-1.5 font-bold">
-                    {isSensorFault ? (
-                      <ShieldAlert className="h-4 w-4 text-amber-700 shrink-0" />
-                    ) : (
-                      <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
-                    )}
-                    <span>{al.title}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-white/80 border border-current/20 text-[10px]">
-                      {al.status}
-                    </span>
-                  </div>
-                  <p className="text-[11px] opacity-90">{al.summary_en}</p>
-                </div>
-                <button
-                  onClick={() => setActivePage(user?.role === 'field_officer' ? 'field-operations' : 'crisis-command')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] font-semibold shrink-0 ${
-                    isSensorFault
-                      ? 'bg-amber-700 text-white hover:bg-amber-800'
-                      : 'bg-red-600 text-white hover:bg-red-700'
-                  }`}
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  View Alert
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       {/* Readings Table */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="font-semibold text-[#0F2942]">
+          <div className="font-semibold text-[#111116]">
             {selectedStationCode} Telemetry ({allReadings.length} shown ·{' '}
-            <span className={faultReadings.length > 0 ? 'text-amber-700' : 'text-teal-700'}>
-              {faultReadings.length} Sensor Faults
-            </span>{' '}
-            ·{' '}
-            <span className={depletionReadings.length > 0 ? 'text-red-700' : 'text-slate-600'}>
-              {depletionReadings.length} Real Depletion
+            <span className={faultReadings.length > 0 ? 'text-red-700' : 'text-teal-700'}>
+              {faultReadings.length} Quarantined Faults
             </span>
             )
           </div>
           <div className="inline-flex rounded border border-slate-300 bg-white p-0.5 text-[11px]">
             <button
               onClick={() => setTableFilter('all')}
-              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'all' ? 'bg-[#0F2942] text-white' : 'text-slate-600'}`}
+              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'all' ? 'bg-[#0E0E12] text-white' : 'text-slate-600'}`}
             >
               All Readings ({allReadings.length})
             </button>
             <button
               onClick={() => setTableFilter('faults')}
-              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'faults' ? 'bg-amber-600 text-white' : 'text-slate-600'}`}
+              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'faults' ? 'bg-red-600 text-white' : 'text-slate-600'}`}
             >
-              Sensor Faults ({faultReadings.length})
-            </button>
-            <button
-              onClick={() => setTableFilter('depletion')}
-              className={`px-2.5 py-0.5 rounded font-medium ${tableFilter === 'depletion' ? 'bg-red-600 text-white' : 'text-slate-600'}`}
-            >
-              Real Depletion ({depletionReadings.length})
+              Faults Quarantined Only ({faultReadings.length})
             </button>
           </div>
         </div>
@@ -331,46 +182,25 @@ export const DwlrMonitoringPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {displayedReadings.map((r: any) => {
-                const isSensorFault = r.qc_status !== 'VALID';
-                const isRealDepletion = !isSensorFault && (r.depletion_score ?? 0) >= 0.65;
-                return (
-                  <tr
-                    key={r.id}
-                    className={isSensorFault ? 'bg-amber-50/75' : isRealDepletion ? 'bg-red-50/70' : ''}
-                  >
-                    <td className="px-4 py-2 tabular-nums">{r.timestamp.slice(0, 19).replace('T', ' ')}</td>
-                    <td className="px-4 py-2 tabular-nums">{r.raw_value_m_bgl ?? '—'}</td>
-                    <td className="px-4 py-2 tabular-nums font-medium">{r.validated_value_m_bgl ?? 'Removed'}</td>
-                    <td className="px-4 py-2">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                          isSensorFault
-                            ? 'bg-amber-100 text-amber-900'
-                            : isRealDepletion
-                              ? 'bg-red-100 text-red-800'
-                              : 'bg-teal-50 text-teal-700'
-                        }`}
-                      >
-                        {isRealDepletion ? 'REAL BREACH' : r.qc_status}
-                      </span>
-                    </td>
-                    <td
-                      className={`px-4 py-2 font-medium ${
-                        isSensorFault ? 'text-amber-900' : isRealDepletion ? 'text-red-700' : ''
+              {displayedReadings.map((r: any) => (
+                <tr key={r.id} className={r.qc_status !== 'VALID' ? 'bg-red-50/70' : ''}>
+                  <td className="px-4 py-2 tabular-nums">{r.timestamp.slice(0, 19).replace('T', ' ')}</td>
+                  <td className="px-4 py-2 tabular-nums">{r.raw_value_m_bgl ?? '—'}</td>
+                  <td className="px-4 py-2 tabular-nums font-medium">{r.validated_value_m_bgl ?? 'Removed'}</td>
+                  <td className="px-4 py-2">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        r.qc_status === 'VALID' ? 'bg-teal-50 text-teal-700' : 'bg-red-100 text-red-800'
                       }`}
                     >
-                      {isSensorFault
-                        ? `${formatFaultType(r.fault_type)} (Sensor Fault)`
-                        : isRealDepletion
-                          ? 'Genuine Depletion Fault'
-                          : formatFaultType(r.fault_type)}
-                    </td>
-                    <td className="px-4 py-2 tabular-nums">{r.sensor_fault_score}</td>
-                    <td className="px-4 py-2 tabular-nums">{r.depletion_score}</td>
-                  </tr>
-                );
-              })}
+                      {r.qc_status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2 font-medium">{formatFaultType(r.fault_type)}</td>
+                  <td className="px-4 py-2 tabular-nums">{r.sensor_fault_score}</td>
+                  <td className="px-4 py-2 tabular-nums">{r.depletion_score}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -410,7 +240,7 @@ export const AquiferDigitalTwinPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('twinTitle', uiLang)}</h1>
+          <h1 className="text-lg font-semibold text-[#111116]">{tr('twinTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
             {tr('twinSub', uiLang)}
           </p>
@@ -426,12 +256,12 @@ export const AquiferDigitalTwinPage: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="bg-white border border-slate-200 rounded-lg p-3.5">
               <div className="text-[11px] text-slate-500">Aquifer Lithology</div>
-              <div className="text-sm font-semibold text-[#0F2942] mt-0.5">{st.aquifer_type}</div>
+              <div className="text-sm font-semibold text-[#111116] mt-0.5">{st.aquifer_type}</div>
               <div className="text-[11px] text-slate-500">Sy = {st.specific_yield} · Well {st.well_depth_m}m</div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3.5">
               <div className="text-[11px] text-slate-500">Replay Snapshot Depth</div>
-              <div className="text-sm font-semibold text-[#0F2942] mt-0.5 tabular-nums">
+              <div className="text-sm font-semibold text-[#111116] mt-0.5 tabular-nums">
                 {currentPoint?.validated_value_m_bgl ?? currentPoint?.raw_value_m_bgl ?? '—'} m_bgl
               </div>
               <div className="text-[11px] text-slate-500">{currentPoint?.timestamp?.slice(0, 16).replace('T', ' ')}</div>
@@ -443,12 +273,12 @@ export const AquiferDigitalTwinPage: React.FC = () => {
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3.5">
               <div className="text-[11px] text-slate-500">Trend &amp; Risk</div>
-              <div className="text-sm font-semibold text-[#0F2942] mt-0.5">{risk.depletion_risk_level}</div>
+              <div className="text-sm font-semibold text-[#111116] mt-0.5">{risk.depletion_risk_level}</div>
               <div className="text-[11px] text-slate-500">{formatTrend(risk.groundwater_trend)}</div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3.5">
               <div className="text-[11px] text-slate-500">7d / 1m / 6m Forecast</div>
-              <div className="text-xs font-semibold text-[#0F2942] mt-1 tabular-nums">
+              <div className="text-xs font-semibold text-[#111116] mt-1 tabular-nums">
                 {twin.forecasts?.['7d']?.predicted_end_depth_m ?? '—'}m / {twin.forecasts?.['1m']?.predicted_end_depth_m ?? '—'}m /{' '}
                 {twin.forecasts?.['6m']?.predicted_end_depth_m ?? '—'}m
               </div>
@@ -459,7 +289,7 @@ export const AquiferDigitalTwinPage: React.FC = () => {
           {series.length > 0 && (
             <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#0F2942]">Historical Time Slider</span>
+                <span className="font-semibold text-[#111116]">Historical Time Slider</span>
                 <span className="text-slate-600 tabular-nums">
                   Step {effectiveIdx + 1} / {series.length} · {currentPoint?.timestamp?.slice(0, 19).replace('T', ' ')} · Status:{' '}
                   <strong>{currentPoint?.qc_status}</strong>
@@ -471,14 +301,14 @@ export const AquiferDigitalTwinPage: React.FC = () => {
                 max={Math.max(0, series.length - 1)}
                 value={effectiveIdx}
                 onChange={(e) => setSliderIdx(Number(e.target.value))}
-                className="w-full accent-[#0F2942]"
+                className="w-full accent-[#EC4899]"
               />
             </div>
           )}
 
           {/* Hydrograph (Inverted Depth Axis: shallower at top, deeper crisis at bottom!) */}
           <div className="bg-white border border-slate-200 rounded-lg p-5">
-            <h2 className="text-sm font-semibold text-[#0F2942] mb-1">
+            <h2 className="text-sm font-semibold text-[#111116] mb-1">
               Raw vs. Clean Water Table Depth
             </h2>
             <p className="text-xs text-slate-500 mb-4">
@@ -487,15 +317,15 @@ export const AquiferDigitalTwinPage: React.FC = () => {
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={slicedSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#EFE6EB" />
                   <XAxis dataKey="time" tick={{ fontSize: 10 }} minTickGap={25} />
                   <YAxis reversed domain={['auto', 'auto']} tick={{ fontSize: 11 }} label={{ value: 'Depth (m bgl)', angle: -90, position: 'insideLeft', fontSize: 11 }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <ReferenceLine y={st.thresholds.warning} stroke="#D97706" strokeDasharray="4 4" label={{ value: `Warning ${st.thresholds.warning}m`, fontSize: 10, fill: '#D97706' }} />
-                  <ReferenceLine y={st.thresholds.critical} stroke="#DC2626" strokeDasharray="4 4" label={{ value: `Critical ${st.thresholds.critical}m`, fontSize: 10, fill: '#DC2626' }} />
-                  <Line type="monotone" dataKey="raw" name="Raw Telemetry" stroke="#94A3B8" strokeDasharray="2 2" dot={false} />
-                  <Line type="monotone" dataKey="validated" name="QC-Validated Aquifer Level" stroke="#0F2942" strokeWidth={2} dot={false} connectNulls={false} />
+                  <ReferenceLine y={st.thresholds.warning} stroke="#F97316" strokeDasharray="4 4" label={{ value: `Warning ${st.thresholds.warning}m`, fontSize: 10, fill: '#EA580C' }} />
+                  <ReferenceLine y={st.thresholds.critical} stroke="#E11D48" strokeDasharray="4 4" label={{ value: `Critical ${st.thresholds.critical}m`, fontSize: 10, fill: '#BE123C' }} />
+                  <Line type="monotone" dataKey="raw" name="Raw Telemetry" stroke="#8C858E" strokeDasharray="2 2" dot={false} />
+                  <Line type="monotone" dataKey="validated" name="QC-Validated Aquifer Level" stroke="#8B5CF6" strokeWidth={2} dot={false} connectNulls={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

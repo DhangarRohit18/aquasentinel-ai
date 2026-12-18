@@ -1,30 +1,156 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+@theme {
+  /* Livo AI Crisp Light Rose-Blush + Violet-Magenta-Orange Theme */
+  --color-white: #FFFFFF;
+
+  --color-slate-50: #FDF7F9;
+  --color-slate-100: #F8EEF2;
+  --color-slate-200: #ECE2E7;
+  --color-slate-300: #DDD0D7;
+  --color-slate-400: #8C858E;
+  --color-slate-500: #6B6670;
+  --color-slate-600: #524E57;
+  --color-slate-700: #322F37;
+  --color-slate-800: #1D1B22;
+  --color-slate-900: #111116;
+  --color-slate-950: #09090C;
+
+  /* Teal / Emerald -> Crisp Mint Green for Validated & Normal status */
+  --color-teal-50: #ECFDF5;
+  --color-teal-100: #D1FAE5;
+  --color-teal-200: #A7F3D0;
+  --color-teal-300: #6EE7B7;
+  --color-teal-400: #34D399;
+  --color-teal-500: #10B981;
+  --color-teal-600: #059669;
+  --color-teal-700: #047857;
+  --color-teal-800: #065F46;
+  --color-teal-900: #064E3B;
+
+  --color-emerald-50: #ECFDF5;
+  --color-emerald-100: #D1FAE5;
+  --color-emerald-200: #A7F3D0;
+  --color-emerald-500: #10B981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065F46;
+
+  /* Amber / Orange -> Warm Apricot Peach-Orange */
+  --color-amber-50: #FFF7ED;
+  --color-amber-100: #FFEDD5;
+  --color-amber-200: #FED7AA;
+  --color-amber-300: #FDBA74;
+  --color-amber-400: #FB923C;
+  --color-amber-500: #F97316;
+  --color-amber-600: #EA580C;
+  --color-amber-700: #C2410C;
+  --color-amber-800: #9A3412;
+  --color-amber-900: #7C2D12;
+
+  /* Red / Rose -> Coral Magenta Alert */
+  --color-red-50: #FFF1F2;
+  --color-red-100: #FFE4E6;
+  --color-red-200: #FECDD3;
+  --color-red-300: #FDA4AF;
+  --color-red-400: #FB7185;
+  --color-red-500: #F43F5E;
+  --color-red-600: #E11D48;
+  --color-red-700: #BE123C;
+  --color-red-800: #9F1239;
+  --color-red-900: #881337;
+
+  /* Blue / Sky / Indigo -> Electric Violet & Lavender Pink */
+  --color-blue-50: #F5F3FF;
+  --color-blue-100: #EDE9FE;
+  --color-blue-200: #DDD6FE;
+  --color-blue-500: #8B5CF6;
+  --color-blue-600: #7C3AED;
+  --color-blue-700: #6D28D9;
+  --color-blue-800: #5B21B6;
+
+  --color-sky-50: #F5F3FF;
+  --color-sky-100: #EDE9FE;
+  --color-sky-200: #DDD6FE;
+  --color-sky-400: #A78BFA;
+  --color-sky-500: #8B5CF6;
+  --color-sky-600: #7C3AED;
+  --color-sky-700: #6D28D9;
+
+  --color-indigo-50: #FDF2F8;
+  --color-indigo-100: #FCE7F3;
+  --color-indigo-400: #F472B6;
+  --color-indigo-500: #EC4899;
+  --color-indigo-600: #DB2777;
+  --color-indigo-700: #BE185D;
+}
+
 @layer base {
   :root {
-    --aqua-navy: #0f2942;
-    --aqua-navy-deep: #0b1f33;
-    --aqua-teal: #0d9488;
-    --aqua-surface: #ffffff;
-    --aqua-canvas: #f8fafc;
-    --aqua-border: rgba(15, 41, 66, 0.09);
+    --livo-violet: #8b5cf6;
+    --livo-pink: #ec4899;
+    --livo-orange: #f97316;
+    --livo-ink: #111116;
+    --livo-muted: #6b6670;
+    --livo-blush: #fdf2f5;
+    --livo-border: rgba(17, 17, 22, 0.08);
   }
 
+  html,
   body {
+    min-height: 100%;
     font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-    background-color: var(--aqua-canvas);
-    color: #0f172a;
+    /* Signature Livo Violet-Rose-Orange ambient frame behind a luminous blush stage */
+    background:
+      radial-gradient(circle at 0% 100%, rgba(139, 92, 246, 0.42) 0%, transparent 45%),
+      radial-gradient(circle at 100% 0%, rgba(249, 115, 22, 0.36) 0%, transparent 45%),
+      radial-gradient(circle at 100% 100%, rgba(236, 72, 153, 0.38) 0%, transparent 45%),
+      linear-gradient(135deg, #fffcfd 0%, #fdf1f5 55%, #fef4f1 100%);
+    background-attachment: fixed;
+    color: #111116;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
   }
 
-  h1, h2, h3, h4 {
-    letter-spacing: -0.015em;
+  :where(main h1) {
+    font-weight: 800;
+    letter-spacing: -0.025em;
   }
 
-  code, pre, .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  :where(main h2, main h3) {
+    font-weight: 700;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    background-color: #ffffff;
+    border-color: #e4d8df;
+    color: #111116;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"])::placeholder,
+  textarea::placeholder {
+    color: #9ca3af;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+  }
+
+  input[type="range"] {
+    accent-color: #ec4899;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 }
 
@@ -32,53 +158,93 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Minimalist analytical card polish across all pages */
+/* Signature Livo AI Text & Button Gradients */
+.livo-gradient-text {
+  background: linear-gradient(90deg, #8b5cf6 0%, #ec4899 52%, #f97316 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.livo-gradient-btn {
+  background: linear-gradient(95deg, #8b5cf6 0%, #ec4899 55%, #f97316 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 28px -8px rgba(236, 72, 153, 0.45);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.livo-gradient-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px -8px rgba(139, 92, 246, 0.5);
+}
+
+/* Crisp Airy White Floating Cards on Blush Canvas */
+.glass-container,
 .aqua-card,
 main .bg-white.border.rounded-lg,
 main .bg-white.border.rounded-xl {
-  border-color: var(--aqua-border);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 16px;
+  border-color: rgba(17, 17, 22, 0.08);
+  color: #111116;
   box-shadow:
-    0 1px 2px rgba(15, 41, 66, 0.03),
-    0 4px 12px -4px rgba(15, 41, 66, 0.04);
-  transition:
-    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.24s ease,
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    0 2px 6px rgba(17, 17, 22, 0.03),
+    0 12px 32px -14px rgba(139, 92, 246, 0.14);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
 }
 
 main .bg-white.border.rounded-lg:hover,
-main .bg-white.border.rounded-xl:hover {
-  border-color: rgba(15, 41, 66, 0.16);
+main .bg-white.border.rounded-xl:hover,
+.glass-container:hover {
+  transform: translateY(-2px);
+  border-color: rgba(236, 72, 153, 0.25);
   box-shadow:
-    0 2px 4px rgba(15, 41, 66, 0.04),
-    0 12px 28px -10px rgba(15, 41, 66, 0.1);
+    0 4px 10px rgba(17, 17, 22, 0.04),
+    0 18px 38px -14px rgba(139, 92, 246, 0.2);
 }
 
-/* Interactive KPI pop cards */
+/* Floating Livo KPI Cards with alternating top gradient/obsidian accents */
 .aqua-pop-card {
   position: relative;
   overflow: hidden;
-  border-radius: 0.75rem;
-  background-color: #ffffff;
-  border: 1px solid rgba(15, 41, 66, 0.09);
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(17, 17, 22, 0.08);
   box-shadow:
-    0 1px 2px rgba(15, 41, 66, 0.04),
-    0 6px 16px -6px rgba(15, 41, 66, 0.06);
-  transition:
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.2s ease;
+    0 2px 6px rgba(17, 17, 22, 0.03),
+    0 12px 30px -14px rgba(236, 72, 153, 0.16);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
 }
 
 .aqua-pop-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(13, 148, 136, 0.32);
+  border-color: rgba(139, 92, 246, 0.34);
   box-shadow:
-    0 4px 10px rgba(15, 41, 66, 0.05),
-    0 16px 32px -12px rgba(15, 41, 66, 0.12);
+    0 6px 14px rgba(17, 17, 22, 0.05),
+    0 20px 40px -14px rgba(139, 92, 246, 0.24);
 }
 
-/* Crisp tactile button feedback */
+/* Recharts Clean Floating White Tooltips */
+.recharts-default-tooltip {
+  background: #ffffff !important;
+  border: 1px solid rgba(139, 92, 246, 0.22) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 14px 36px -10px rgba(139, 92, 246, 0.2) !important;
+  color: #111116 !important;
+}
+
+.recharts-tooltip-item,
+.recharts-tooltip-label {
+  color: #111116 !important;
+}
+
+.recharts-cartesian-axis-tick-value,
+.recharts-legend-item-text {
+  fill: #6b6670 !important;
+  color: #6b6670 !important;
+}
+
 button:not(:disabled):active {
   transform: scale(0.985);
 }
@@ -92,7 +258,7 @@ button:not(:disabled):active {
   scrollbar-width: none;
 }
 
-/* Clean restrained scrollbars */
+/* Soft Blush Scrollbars */
 *::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -103,20 +269,42 @@ button:not(:disabled):active {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.28);
+  background: rgba(139, 92, 246, 0.22);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.48);
+  background: rgba(236, 72, 153, 0.45);
 }
 
+/* Leaflet GIS Map Crisp Light Aesthetics */
 .leaflet-container {
   font-family: inherit;
+  background-color: #fdf2f5 !important;
   z-index: 1;
 }
 
-/* Audio equalizer bars for live siren state */
+.leaflet-popup-content-wrapper,
+.leaflet-tooltip {
+  background: #ffffff !important;
+  color: #111116 !important;
+  border: 1px solid #ece2e7 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 28px -8px rgba(139, 92, 246, 0.22) !important;
+}
+
+.leaflet-bar a {
+  background-color: #ffffff !important;
+  color: #111116 !important;
+  border-bottom-color: #ece2e7 !important;
+}
+
+.leaflet-bar a:hover {
+  background-color: #fdf2f5 !important;
+  color: #8b5cf6 !important;
+}
+
+/* Audio equalizer bars for live siren & Livo waveform states */
 @keyframes aquaBarPulse {
   0%, 100% {
     transform: scaleY(0.35);
@@ -134,6 +322,7 @@ button:not(:disabled):active {
 @media (prefers-reduced-motion: reduce) {
   .aqua-card,
   .aqua-pop-card,
+  .glass-container,
   main .bg-white.border.rounded-lg,
   main .bg-white.border.rounded-xl {
     transition: none;
@@ -141,4 +330,57 @@ button:not(:disabled):active {
   .aqua-eq-bar {
     animation: none;
   }
+}
+
+/* Complete RTL & Logical CSS Architecture (Urdu, Kashmiri, Sindhi) */
+[dir="rtl"] body,
+[dir="rtl"] table,
+[dir="rtl"] th,
+[dir="rtl"] td,
+[dir="rtl"] input,
+[dir="rtl"] textarea,
+[dir="rtl"] select {
+  text-align: start;
+}
+
+[dir="rtl"] .rtl-flip-icon {
+  transform: scaleX(-1);
+}
+
+/* Preserve readable Leaflet map controls & chart directionality */
+[dir="rtl"] .leaflet-container {
+  direction: ltr;
+}
+
+[dir="rtl"] .leaflet-popup-content,
+[dir="rtl"] .leaflet-tooltip {
+  direction: rtl;
+  text-align: start;
+}
+
+[dir="rtl"] .recharts-wrapper {
+  direction: ltr;
+}
+
+/* Hide Google Translate top banner bar & popup chrome while keeping live DOM translation intact */
+.goog-te-banner-frame.skiptranslate,
+iframe.goog-te-banner-frame,
+iframe.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+#goog-gt-tt,
+.goog-te-balloon-frame,
+.goog-tooltip,
+.goog-tooltip:hover {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+.goog-text-highlight {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+body {
+  top: 0 !important;
+  position: static !important;
 }
