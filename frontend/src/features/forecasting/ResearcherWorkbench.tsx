@@ -69,14 +69,11 @@ export const ResearcherWorkbench: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-700">
-              CGWB / GSDA Hydrogeology & ML Validation Workspace
-            </div>
-            <h2 className="text-base font-semibold text-[#0F2942] mt-0.5">
-              Researcher Scientific Data, QC Validation & Holdout Backtest Lab
+            <h2 className="text-base font-semibold text-[#0F2942]">
+              Researcher Data &amp; Model Lab
             </h2>
             <p className="text-xs text-slate-600">
-              Inspect raw vs. QC-cleaned telemetry, 10-year climate/soil series, recharge & extraction metrics, and actual-vs-predicted holdout performance.
+              Inspect clean vs. raw readings, climate datasets, and model holdout accuracy.
             </p>
           </div>
 
@@ -153,10 +150,10 @@ export const ResearcherWorkbench: React.FC = () => {
       {/* Sub-Navigation Pills */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'backtest', label: 'Actual vs Predicted & Model Comparison', icon: GitCompare },
-          { id: 'historical', label: '10-Year Historical & Seasonal Analysis', icon: Activity },
-          { id: 'hydromet', label: 'Rainfall, Temp, ET, Soil & Recharge/Extraction', icon: CloudRain },
-          { id: 'raw_qc', label: 'Raw Sensor Readings & QC Anomaly Flags', icon: ShieldAlert },
+          { id: 'backtest', label: '1. Model Comparison', icon: GitCompare },
+          { id: 'historical', label: '2. 10-Yr Trends', icon: Activity },
+          { id: 'hydromet', label: '3. Climate & Recharge', icon: CloudRain },
+          { id: 'raw_qc', label: '4. Raw vs. QC Logs', icon: ShieldAlert },
         ].map((t) => {
           const Icon = t.icon;
           const active = subTab === t.id;

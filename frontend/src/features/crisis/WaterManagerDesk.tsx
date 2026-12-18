@@ -180,14 +180,11 @@ export const WaterManagerDesk: React.FC = () => {
       {/* Header + Jurisdiction Selector + Regional Report Exports */}
       <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-700">
-            Zilla Parishad / Basin Water Manager · Operational Control & Risk Coordination
-          </div>
-          <h2 className="text-base font-semibold text-[#0F2942] mt-0.5">
-            Regional DWLR Operations, Alert Verification & Field Dispatch Desk
+          <h2 className="text-base font-semibold text-[#0F2942]">
+            Water Manager Operations Desk
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Monitor station health, verify fault vs. depletion alerts, inspect 7d/1m/6m forecasts, assign field officers, and escalate critical cases.
+            Track stations, verify alerts, dispatch officers, and review field inspections.
           </p>
         </div>
 
@@ -230,7 +227,7 @@ export const WaterManagerDesk: React.FC = () => {
       {err && <div className="p-3 rounded bg-red-50 border border-red-200 text-xs text-red-700">{err}</div>}
       {!canAct && (
         <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
-          Sign in as <strong>Water Manager</strong> (header quick-switch) to acknowledge/verify alerts, assign field officers, and escalate critical cases.
+          Switch to <strong>Water Manager</strong> above to verify alerts and assign officers.
         </div>
       )}
 
@@ -279,9 +276,9 @@ export const WaterManagerDesk: React.FC = () => {
       {/* Sub-Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'jurisdiction', label: '1. Jurisdiction Map, Health, Risk & Forecasts', icon: MapPin },
-          { id: 'alerts', label: '2. Fault & Depletion Alerts (Acknowledge & Verify)', icon: ShieldAlert },
-          { id: 'inspections', label: '3. Officer Dispatch, Inspections & Escalation', icon: UserCheck },
+          { id: 'jurisdiction', label: '1. Map & Forecasts', icon: MapPin },
+          { id: 'alerts', label: '2. Alert Triage', icon: ShieldAlert },
+          { id: 'inspections', label: '3. Officer Dispatch', icon: UserCheck },
         ].map((t) => {
           const Icon = t.icon;
           const active = subTab === t.id;

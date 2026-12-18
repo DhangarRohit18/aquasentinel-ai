@@ -15,6 +15,7 @@ import {
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { apiFetch, downloadExportFile } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { tr } from '../../utils/i18n';
 
 const TIER_BADGE: Record<string, string> = {
   'P1 Immediate': 'bg-red-600 text-white',
@@ -41,7 +42,7 @@ const CGWB_CAT_BADGE: Record<string, string> = {
 
 export const PolicymakerDesk: React.FC = () => {
   const qc = useQueryClient();
-  const { user, setActivePage, setSelectedStationCode } = useAppStore();
+  const { user, setActivePage, setSelectedStationCode, uiLang } = useAppStore();
   const [district, setDistrict] = useState<string>('all');
   const [expandedStation, setExpandedStation] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -121,14 +122,11 @@ export const PolicymakerDesk: React.FC = () => {
       {/* Header & Administrative Downloads */}
       <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-700">
-            District Nodal Authority · Resource Allocation & Intervention Governance
-          </div>
-          <h2 className="text-base font-semibold text-[#0F2942] mt-0.5">
-            Policymaker Groundwater Decision & Intervention Desk
+          <h2 className="text-base font-semibold text-[#0F2942]">
+            {tr('policymakerTitle', uiLang)}
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Block-wise CGWB availability, critical/over-exploited identification, 7d/1m/6m forecasts, village funding priorities, and CGWB-cited approvals.
+            {tr('policymakerSub', uiLang)}
           </p>
         </div>
 
@@ -178,7 +176,7 @@ export const PolicymakerDesk: React.FC = () => {
 
       {!canApprove && (
         <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
-          Viewing in read-only mode. Sign in as <strong>Policymaker</strong> (header quick-switch) to approve funding, dispatch interventions, and update implementation status.
+          Read-only mode. Switch to <strong>Policymaker</strong> above to approve projects.
         </div>
       )}
 
@@ -234,7 +232,7 @@ export const PolicymakerDesk: React.FC = () => {
             </h3>
           </div>
           <span className="text-[11px] text-slate-500">
-            Combined CGWB 2023 Extraction Stage & Real-Time QC-Validated Telemetry
+            CGWB assessment + live station status
           </span>
         </div>
 

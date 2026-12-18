@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, Check, Download, Globe2, MessageSquare, PhoneCall, QrCode, RefreshCw, Send, Trash2, UserPlus } from 'lucide-react';
 import { apiFetch, downloadExportFile } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { tr } from '../../utils/i18n';
 import { FieldOperationsWorkbench } from './FieldOperationsWorkbench';
 
 const WA_BOT_BASE = 'http://127.0.0.1:3001';
@@ -101,11 +102,11 @@ const BaileysWhatsAppPanel: React.FC = () => {
           <div className="flex items-center gap-2">
             <MessageSquare className="h-4 w-4 text-teal-700" />
             <h2 className="text-sm font-bold text-[#0F2942]">
-              Real-Time WhatsApp Crisis Bot (Baileys MD + Trained Hydrogeology NLU)
+              WhatsApp Crisis Bot
             </h2>
           </div>
           <p className="text-xs text-slate-600 mt-0.5">
-            Streams Firebase RTDB alerts &amp; backend breaches live to linked WhatsApp officers, and answers EN/HI/MR queries using live DWLR + CGWB Policy RAG.
+            Sends live crisis alerts to linked officers and answers station questions in EN, HI, and MR.
           </p>
         </div>
 
@@ -346,7 +347,7 @@ const BaileysWhatsAppPanel: React.FC = () => {
 
 export const MultilingualAlertsPage: React.FC = () => {
   const qc = useQueryClient();
-  const { user } = useAppStore();
+  const { user, uiLang } = useAppStore();
   const { data: langData } = useQuery({ queryKey: ['languages'], queryFn: () => apiFetch('/governance/languages') });
   const { data: notifs } = useQuery({ queryKey: ['notifications'], queryFn: () => apiFetch('/governance/notifications') });
 
@@ -358,9 +359,9 @@ export const MultilingualAlertsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold text-[#0F2942]">Multilingual Crisis Alerts (Bhashini + Offline Fallback)</h1>
+        <h1 className="text-lg font-semibold text-[#0F2942]">{tr('multilingualTitle', uiLang)}</h1>
         <p className="text-xs text-slate-600">
-          Extensible {langData?.count ?? 23}-language adapter preserving exact depth readings, station codes, severities, and policy citations.
+          {tr('multilingualSub', uiLang)}
         </p>
       </div>
 
@@ -411,7 +412,7 @@ export const MultilingualAlertsPage: React.FC = () => {
 };
 
 export const ReportsPage: React.FC = () => {
-  const { user, selectedStationCode } = useAppStore();
+  const { user, selectedStationCode, uiLang } = useAppStore();
 
   const reportCards = [
     {
@@ -481,9 +482,9 @@ export const ReportsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold text-[#0F2942]">Reports & Auditable Exports (CSV / PDF)</h1>
+        <h1 className="text-lg font-semibold text-[#0F2942]">{tr('reportsTitle', uiLang)}</h1>
         <p className="text-xs text-slate-600">
-          Every export embeds generation timestamp, data provenance, model version, QC metadata, and policy citations.
+          {tr('reportsSub', uiLang)}
         </p>
       </div>
 

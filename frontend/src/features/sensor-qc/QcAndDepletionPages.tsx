@@ -14,10 +14,12 @@ import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { formatFaultType, formatSensorHealth, formatTrend, formatCrisisStatus } from '../../utils/labels';
+import { tr } from '../../utils/i18n';
 import { StationSelectorBar } from '../stations/MonitoringAndTwinPages';
 
 export const SensorQcCentrePage: React.FC = () => {
-  const { selectedStationCode } = useAppStore();
+  const { selectedStationCode, uiLang } = useAppStore();
   const { data: twin } = useQuery({
     queryKey: ['digital-twin', selectedStationCode],
     queryFn: () => apiFetch(`/stations/${selectedStationCode}/profile?limit=180`),
@@ -40,9 +42,9 @@ export const SensorQcCentrePage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Sensor Quality Control (QC) Centre</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('qcTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            4-layer strictly causal QC: Deterministic Rules, Hampel/MAD/CUSUM/Flatline, Causal IsolationForest, and Cross-Station Validation.
+            {tr('qcSub', uiLang)}
           </p>
         </div>
         <StationSelectorBar />
@@ -50,11 +52,11 @@ export const SensorQcCentrePage: React.FC = () => {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="aqua-pop-card gsap-pop gsap-hover-pop p-4 border-t-2 border-t-[#0F2942]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Sensor Health Score</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Sensor Score</div>
           <div className="text-2xl font-bold text-[#0F2942] mt-1.5 tabular-nums">
             <AnimatedNumber value={health.overall_score} suffix="/100" />
           </div>
-          <div className="text-[11px] text-teal-700 font-semibold mt-1">{health.status || 'UNKNOWN'}</div>
+          <div className="text-[11px] text-teal-700 font-semibold mt-1">{formatSensorHealth(health.status)}</div>
         </div>
         <div className="aqua-pop-card gsap-pop gsap-hover-pop p-4 border-t-2 border-t-teal-600">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Data Completeness</div>
@@ -80,8 +82,8 @@ export const SensorQcCentrePage: React.FC = () => {
       </div>
 
       <div className="bg-white border border-slate-200 rounded-lg p-5">
-        <h2 className="text-sm font-semibold text-[#0F2942] mb-1">Raw Telemetry vs QC-Cleaned Signal</h2>
-        <p className="text-xs text-slate-500 mb-4">Quarantined spikes/sentinels appear on the dashed raw line and are explicitly omitted from the clean series.</p>
+        <h2 className="text-sm font-semibold text-[#0F2942] mb-1">Raw vs. Cleaned Water Level</h2>
+        <p className="text-xs text-slate-500 mb-4">Red dashed spikes are removed; only the clean teal line is used for alerts and forecasts.</p>
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={series}>
@@ -98,17 +100,17 @@ export const SensorQcCentrePage: React.FC = () => {
       </div>
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 font-semibold text-sm text-[#0F2942]">QC Audit & Gap Event Log</div>
+        <div className="px-4 py-3 border-b border-slate-200 font-semibold text-sm text-[#0F2942]">Detected Faults &amp; Gaps Log</div>
         <div className="overflow-x-auto max-h-72">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
               <tr>
                 <th className="px-4 py-2 font-semibold">Timestamp</th>
-                <th className="px-4 py-2 font-semibold">Category</th>
-                <th className="px-4 py-2 font-semibold">Fault Type</th>
+                <th className="px-4 py-2 font-semibold">Type</th>
+                <th className="px-4 py-2 font-semibold">Issue</th>
                 <th className="px-4 py-2 font-semibold">Status</th>
-                <th className="px-4 py-2 font-semibold">Fault / Depl Score</th>
-                <th className="px-4 py-2 font-semibold">Explainable Reason</th>
+                <th className="px-4 py-2 font-semibold">Scores (Fault / Drop)</th>
+                <th className="px-4 py-2 font-semibold">Reason</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -116,7 +118,7 @@ export const SensorQcCentrePage: React.FC = () => {
                 <tr key={ev.id}>
                   <td className="px-4 py-2 tabular-nums whitespace-nowrap">{ev.timestamp.slice(0, 19).replace('T', ' ')}</td>
                   <td className="px-4 py-2 font-semibold">{ev.event_category}</td>
-                  <td className="px-4 py-2">{ev.fault_type}</td>
+                  <td className="px-4 py-2">{formatFaultType(ev.fault_type)}</td>
                   <td className="px-4 py-2">{ev.qc_status}</td>
                   <td className="px-4 py-2 tabular-nums">
                     {ev.sensor_fault_score} / {ev.depletion_score}
@@ -140,7 +142,7 @@ export const SensorQcCentrePage: React.FC = () => {
 };
 
 export const FaultVsDepletionPage: React.FC = () => {
-  const { selectedStationCode } = useAppStore();
+  const { selectedStationCode, uiLang } = useAppStore();
   const { data: twin } = useQuery({
     queryKey: ['digital-twin', selectedStationCode],
     queryFn: () => apiFetch(`/stations/${selectedStationCode}/profile?limit=60`),
@@ -156,9 +158,9 @@ export const FaultVsDepletionPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Fault vs Genuine Depletion Discrimination</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('faultDropTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            Independent `SensorFaultAssessment` and `AquiferDepletionAssessment` outputs across 5 evidence dimensions.
+            {tr('faultDropSub', uiLang)}
           </p>
         </div>
         <StationSelectorBar />
@@ -167,11 +169,11 @@ export const FaultVsDepletionPage: React.FC = () => {
       {/* 5-Assessment Matrix */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {[
-          { k: '1. SENSOR_HEALTH', v: risk.sensor_health_status || '—' },
-          { k: '2. GROUNDWATER_TREND', v: risk.groundwater_trend || '—' },
-          { k: '3. DEPLETION_RISK', v: risk.depletion_risk_level || '—' },
-          { k: '4. DATA_CONFIDENCE', v: risk.data_confidence || '—' },
-          { k: '5. CRISIS_STATUS', v: risk.crisis_status || '—' },
+          { k: '1. Sensor Status', v: formatSensorHealth(risk.sensor_health_status) },
+          { k: '2. Water Trend', v: formatTrend(risk.groundwater_trend) },
+          { k: '3. Depletion Risk', v: risk.depletion_risk_level || '—' },
+          { k: '4. Confidence', v: risk.data_confidence || '—' },
+          { k: '5. Overall Verdict', v: formatCrisisStatus(risk.crisis_status) },
         ].map((item) => (
           <div key={item.k} className="bg-white border border-slate-200 rounded-lg p-3.5">
             <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">{item.k}</div>
@@ -181,41 +183,41 @@ export const FaultVsDepletionPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
             <ShieldAlert className="h-4 w-4 text-amber-600" />
-            Sensor Fault Assessment Principle
+            Fake Sensor Faults Blocked
           </div>
           <p className="text-xs text-slate-600">
-            Isolated spikes, sentinels (-999/9999), flatlines, unit mismatches, and uncorroborated calibration drift are quarantined with `forecast_eligible=false` so faulty sensors never trigger false pumping bans.
+            Spikes, error codes (-999), stuck values, and drift are isolated so they never trigger false water alerts.
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-teal-800">
             <ShieldCheck className="h-4 w-4 text-teal-600" />
-            Aquifer Depletion Assessment Principle
+            Real Aquifer Drops Caught
           </div>
           <p className="text-xs text-slate-600">
-            Sustained multi-step drawdown crossing station-specific thresholds, corroborated by nearby comparable-aquifer peers, rainfall deficit, or pumping discharge, is preserved as genuine depletion.
+            Sustained multi-step drops supported by pumping data or nearby stations raise verified crisis alerts.
           </p>
         </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 text-sm font-semibold text-[#0F2942]">
-          Per-Reading Dual Assessment Scores ({selectedStationCode})
+          Reading-Level Scores ({selectedStationCode})
         </div>
         <div className="overflow-x-auto max-h-80">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
               <tr>
                 <th className="px-4 py-2">Timestamp</th>
-                <th className="px-4 py-2">Raw (m)</th>
-                <th className="px-4 py-2">QC Status</th>
+                <th className="px-4 py-2">Raw Depth (m)</th>
+                <th className="px-4 py-2">Status</th>
                 <th className="px-4 py-2">Fault Score</th>
-                <th className="px-4 py-2">Depletion Score</th>
-                <th className="px-4 py-2">Forecast Eligible</th>
-                <th className="px-4 py-2">Detection Layers</th>
+                <th className="px-4 py-2">Drop Score</th>
+                <th className="px-4 py-2">Used in Forecast</th>
+                <th className="px-4 py-2">Checks Run</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -226,7 +228,7 @@ export const FaultVsDepletionPage: React.FC = () => {
                   <td className="px-4 py-2 font-medium">{r.qc_status}</td>
                   <td className="px-4 py-2 tabular-nums">{r.sensor_fault_score}</td>
                   <td className="px-4 py-2 tabular-nums">{r.depletion_score}</td>
-                  <td className="px-4 py-2">{r.forecast_eligible ? 'YES' : 'NO (Quarantined)'}</td>
+                  <td className="px-4 py-2">{r.forecast_eligible ? 'Yes' : 'Blocked'}</td>
                   <td className="px-4 py-2 text-slate-600">{r.detection_method}</td>
                 </tr>
               ))}

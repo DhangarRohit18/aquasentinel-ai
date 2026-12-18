@@ -15,12 +15,13 @@ import {
 import { FlaskConical, RefreshCw, TrendingUp } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { tr } from '../../utils/i18n';
 import { StationSelectorBar } from '../stations/MonitoringAndTwinPages';
 import { ResearcherWorkbench } from './ResearcherWorkbench';
 
 export const ForecastStudioPage: React.FC = () => {
   const qc = useQueryClient();
-  const { user, selectedStationCode } = useAppStore();
+  const { user, selectedStationCode, uiLang } = useAppStore();
   const [studioMode, setStudioMode] = useState<'researcher' | 'forecast'>(
     user?.role === 'researcher' ? 'researcher' : 'researcher'
   );
@@ -74,9 +75,9 @@ export const ForecastStudioPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Multi-Horizon Forecasting Studio (7d · 1m · 6m)</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('forecastTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            Strict chronological holdouts (zero future leakage) comparing Persistence, Seasonal Mean, Linear Ridge, Random Forest, XGBoost, and PyTorch LSTM.
+            {tr('forecastSub', uiLang)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -180,8 +181,8 @@ export const ForecastStudioPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-5">
-          <h2 className="text-sm font-semibold text-[#0F2942] mb-1">Forecast Trajectory & 90% Prediction Interval</h2>
-          <p className="text-xs text-slate-500 mb-4">Shaded band denotes 90% residual uncertainty interval around forecasted groundwater depth (m_bgl).</p>
+          <h2 className="text-sm font-semibold text-[#0F2942] mb-1">Forecast Path &amp; 90% Range</h2>
+          <p className="text-xs text-slate-500 mb-4">Shaded area shows the 90% uncertainty range (m below ground).</p>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chartData}>
@@ -198,8 +199,8 @@ export const ForecastStudioPage: React.FC = () => {
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-5">
-          <h2 className="text-sm font-semibold text-[#0F2942] mb-1">TreeSHAP Feature Attributions</h2>
-          <p className="text-xs text-slate-500 mb-3">Exact feature contributions (`pred_contribs`) driving delta-depth prediction.</p>
+          <h2 className="text-sm font-semibold text-[#0F2942] mb-1">Key Forecast Drivers (SHAP)</h2>
+          <p className="text-xs text-slate-500 mb-3">Main factors influencing this prediction.</p>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={attrData} layout="vertical">
@@ -259,7 +260,7 @@ export const ForecastStudioPage: React.FC = () => {
 };
 
 export const RechargeAndExtractionPage: React.FC = () => {
-  const { selectedStationCode } = useAppStore();
+  const { selectedStationCode, uiLang } = useAppStore();
   const { data: hydro } = useQuery({
     queryKey: ['recharge', selectedStationCode],
     queryFn: () => apiFetch(`/analytics/recharge/${selectedStationCode}`),
@@ -273,9 +274,9 @@ export const RechargeAndExtractionPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Recharge & Extraction Hydrological Analytics</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('rechargeTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            Water-Table Fluctuation (WTF) recharge (`R = Sy × Δh`), rainfall lag correlation, and statutory CGWB Stage of Extraction (%).
+            {tr('rechargeSub', uiLang)}
           </p>
         </div>
         <StationSelectorBar />

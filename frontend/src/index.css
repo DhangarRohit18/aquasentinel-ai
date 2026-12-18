@@ -83,6 +83,15 @@ button:not(:disabled):active {
   transform: scale(0.985);
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Clean restrained scrollbars */
 *::-webkit-scrollbar {
   width: 6px;

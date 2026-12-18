@@ -13,13 +13,14 @@ import {
 import { AlertTriangle, BookOpen, CheckCircle2, Search, ShieldAlert, Sliders } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { tr } from '../../utils/i18n';
 import type { AlertItem, PolicyCitation } from '../../types';
 import { StationSelectorBar } from '../stations/MonitoringAndTwinPages';
 import { WaterManagerDesk } from './WaterManagerDesk';
 
 export const CrisisCommandCentrePage: React.FC = () => {
   const qc = useQueryClient();
-  const { user } = useAppStore();
+  const { user, uiLang } = useAppStore();
   const [mode, setMode] = useState<'manager' | 'feed'>(user?.role === 'water_manager' ? 'manager' : 'manager');
 
   useEffect(() => {
@@ -45,9 +46,9 @@ export const CrisisCommandCentrePage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Crisis Command Centre & Regional Water Manager Desk</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('crisisTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            Deduplicated threshold-breach and sensor-fault alerts with policy citations, uncertainty disclosures, and regional coordination.
+            {tr('crisisSub', uiLang)}
           </p>
         </div>
 
@@ -150,6 +151,7 @@ export const CrisisCommandCentrePage: React.FC = () => {
 };
 
 export const PolicyIntelligencePage: React.FC = () => {
+  const uiLang = useAppStore((s) => s.uiLang);
   const [query, setQuery] = useState('Deccan basalt over-exploited watershed recharge percolation tank Nagpur');
   const [riskLevel, setRiskLevel] = useState('CRITICAL');
   const [aquiferType, setAquiferType] = useState('Deccan Basalt');
@@ -166,9 +168,9 @@ export const PolicyIntelligencePage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold text-[#0F2942]">Grounded Policy Intelligence & RAG Store</h1>
+        <h1 className="text-lg font-semibold text-[#0F2942]">{tr('policyTitle', uiLang)}</h1>
         <p className="text-xs text-slate-600">
-          ChromaDB + SQL-verified retrieval over the official 198-page CGWB Manual PDF, Maharashtra Groundwater Act 2009, Atal Bhujal Yojana, and CGWB 2023 Nagpur assessments.
+          {tr('policySub', uiLang)}
         </p>
       </div>
 
@@ -255,7 +257,7 @@ export const PolicyIntelligencePage: React.FC = () => {
 };
 
 export const InterventionSimulatorPage: React.FC = () => {
-  const { selectedStationCode } = useAppStore();
+  const { selectedStationCode, uiLang } = useAppStore();
   const [extCut, setExtCut] = useState(25);
   const [rwhMm, setRwhMm] = useState(90);
   const [marPct, setMarPct] = useState(40);
@@ -291,9 +293,9 @@ export const InterventionSimulatorPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">What-If Policy & Intervention Simulator</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('simTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            Evaluate modelled aquifer recovery trajectories under extraction caps, rainwater harvesting, MAR structures, and micro-irrigation.
+            {tr('simSub', uiLang)}
           </p>
         </div>
         <StationSelectorBar />

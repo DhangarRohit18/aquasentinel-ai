@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
+import { LoginLandingPage } from './components/LoginLandingPage';
 import { FirebaseLiveMonitor } from './components/FirebaseLiveMonitor';
 import { useAppStore } from './stores/useAppStore';
 import { fetchAuthConfig, fetchCurrentUser, refreshAccessToken } from './services/api';
@@ -132,14 +133,26 @@ const ActiveView: React.FC = () => {
   }
 };
 
-export function App() {
+const AppContent: React.FC = () => {
+  const user = useAppStore((s) => s.user);
+  if (!user) {
+    return <LoginLandingPage />;
+  }
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthLifecycleSync />
+    <>
       <FirebaseLiveMonitor />
       <Layout>
         <ActiveView />
       </Layout>
+    </>
+  );
+};
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthLifecycleSync />
+      <AppContent />
     </QueryClientProvider>
   );
 }

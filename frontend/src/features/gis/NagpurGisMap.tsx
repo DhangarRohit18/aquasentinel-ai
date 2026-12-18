@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { prefersReducedMotion } from '../../hooks/useGsapAnimations';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { tr } from '../../utils/i18n';
 import type { StationSummary } from '../../types';
 
 const RISK_COLOR: Record<string, string> = {
@@ -65,7 +66,7 @@ export const NagpurGisMap: React.FC<{ defaultDistrict?: string; compact?: boolea
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layersRef = useRef<L.LayerGroup | null>(null);
-  const { user, setSelectedStationCode, setActivePage } = useAppStore();
+  const { user, setSelectedStationCode, setActivePage, uiLang } = useAppStore();
 
   const [districtFilter, setDistrictFilter] = useState<string>(defaultDistrict);
   const [basemap, setBasemap] = useState<BasemapId>('esri_street');
@@ -221,9 +222,9 @@ export const NagpurGisMap: React.FC<{ defaultDistrict?: string; compact?: boolea
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Nagpur & Vidarbha Groundwater GIS</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('gisTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            Interactive DWLR piezometer telemetry, Deccan Basalt vs Kanhan Alluvium aquifers, OSM Nagpur surface water bodies & active field tickets.
+            {tr('gisSub', uiLang)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">

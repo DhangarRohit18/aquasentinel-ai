@@ -12,6 +12,8 @@ import {
   YAxis,
 } from 'recharts';
 import { UploadCloud } from 'lucide-react';
+import { formatFaultType, formatSensorHealth, formatTrend } from '../../utils/labels';
+import { tr } from '../../utils/i18n';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
 import type { StationSummary } from '../../types';
@@ -41,7 +43,7 @@ export const StationSelectorBar: React.FC = () => {
 
 export const DwlrMonitoringPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { selectedStationCode, setSelectedStationCode, user } = useAppStore();
+  const { selectedStationCode, setSelectedStationCode, user, uiLang } = useAppStore();
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [ingestResult, setIngestResult] = useState<any>(null);
   const [ingestErr, setIngestErr] = useState<string | null>(null);
@@ -81,8 +83,8 @@ export const DwlrMonitoringPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">DWLR 6-Hourly Telemetry Stream</h1>
-          <p className="text-xs text-slate-600">Immutable raw readings paired with QC-validated outputs and CSV batch ingestion.</p>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('monitoringTitle', uiLang)}</h1>
+          <p className="text-xs text-slate-600">{tr('monitoringSub', uiLang)}</p>
         </div>
         <StationSelectorBar />
       </div>
@@ -91,9 +93,9 @@ export const DwlrMonitoringPage: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-[#0F2942]">Upload Unseen DWLR Telemetry CSV</h2>
+            <h2 className="text-sm font-semibold text-[#0F2942]">Upload Station CSV</h2>
             <p className="text-xs text-slate-500">
-              Supports heterogeneous headers (`station_id`, `timestamp`, `water_level_depth_m`, `unit`, `discharge_lps`). Requires Water Manager, Researcher, or Policymaker role.
+              Upload a 6-hourly sensor CSV to filter faults, update forecasts, and check risk.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -113,7 +115,7 @@ export const DwlrMonitoringPage: React.FC = () => {
             </button>
           </div>
         </div>
-        {!user && <div className="text-xs text-amber-700">Sign in via the top role switcher as Water Manager or Researcher to upload streams.</div>}
+        {!user && <div className="text-xs text-amber-700">Switch to Researcher or Water Manager above to upload files.</div>}
         {ingestErr && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-2 rounded">{ingestErr}</div>}
         {ingestResult && (
           <div className="text-xs bg-teal-50 border border-teal-200 p-3 rounded text-teal-900 space-y-1">
@@ -171,12 +173,12 @@ export const DwlrMonitoringPage: React.FC = () => {
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0">
               <tr>
                 <th className="px-4 py-2 font-semibold">Timestamp (UTC)</th>
-                <th className="px-4 py-2 font-semibold">Raw (m_bgl)</th>
-                <th className="px-4 py-2 font-semibold">Validated (m_bgl)</th>
-                <th className="px-4 py-2 font-semibold">QC Status</th>
-                <th className="px-4 py-2 font-semibold">Fault Type</th>
+                <th className="px-4 py-2 font-semibold">Raw Depth (m)</th>
+                <th className="px-4 py-2 font-semibold">Clean Depth (m)</th>
+                <th className="px-4 py-2 font-semibold">Status</th>
+                <th className="px-4 py-2 font-semibold">Issue</th>
                 <th className="px-4 py-2 font-semibold">Fault Score</th>
-                <th className="px-4 py-2 font-semibold">Depl Score</th>
+                <th className="px-4 py-2 font-semibold">Drop Score</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -184,7 +186,7 @@ export const DwlrMonitoringPage: React.FC = () => {
                 <tr key={r.id} className={r.qc_status !== 'VALID' ? 'bg-red-50/70' : ''}>
                   <td className="px-4 py-2 tabular-nums">{r.timestamp.slice(0, 19).replace('T', ' ')}</td>
                   <td className="px-4 py-2 tabular-nums">{r.raw_value_m_bgl ?? '—'}</td>
-                  <td className="px-4 py-2 tabular-nums font-medium">{r.validated_value_m_bgl ?? 'EXCLUDED'}</td>
+                  <td className="px-4 py-2 tabular-nums font-medium">{r.validated_value_m_bgl ?? 'Removed'}</td>
                   <td className="px-4 py-2">
                     <span
                       className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
@@ -194,7 +196,7 @@ export const DwlrMonitoringPage: React.FC = () => {
                       {r.qc_status}
                     </span>
                   </td>
-                  <td className="px-4 py-2 font-medium">{r.fault_type}</td>
+                  <td className="px-4 py-2 font-medium">{formatFaultType(r.fault_type)}</td>
                   <td className="px-4 py-2 tabular-nums">{r.sensor_fault_score}</td>
                   <td className="px-4 py-2 tabular-nums">{r.depletion_score}</td>
                 </tr>
@@ -208,7 +210,7 @@ export const DwlrMonitoringPage: React.FC = () => {
 };
 
 export const AquiferDigitalTwinPage: React.FC = () => {
-  const { selectedStationCode } = useAppStore();
+  const { selectedStationCode, uiLang } = useAppStore();
   const { data: twin, isLoading } = useQuery({
     queryKey: ['digital-twin', selectedStationCode],
     queryFn: () => apiFetch(`/stations/${selectedStationCode}/profile?limit=240`),
@@ -238,9 +240,9 @@ export const AquiferDigitalTwinPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Aquifer Digital Twin & Historical Crisis Replay</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('twinTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            Scrub the historical timeline slider to inspect real groundwater evolution, sensor fault isolation, and threshold status.
+            {tr('twinSub', uiLang)}
           </p>
         </div>
         <StationSelectorBar />
@@ -265,14 +267,14 @@ export const AquiferDigitalTwinPage: React.FC = () => {
               <div className="text-[11px] text-slate-500">{currentPoint?.timestamp?.slice(0, 16).replace('T', ' ')}</div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3.5">
-              <div className="text-[11px] text-slate-500">Sensor Health</div>
-              <div className="text-sm font-semibold text-teal-700 mt-0.5">{risk.sensor_health_status}</div>
+              <div className="text-[11px] text-slate-500">Sensor Status</div>
+              <div className="text-sm font-semibold text-teal-700 mt-0.5">{formatSensorHealth(risk.sensor_health_status)}</div>
               <div className="text-[11px] text-slate-500">Confidence: {risk.data_confidence}</div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3.5">
-              <div className="text-[11px] text-slate-500">Trend & Risk</div>
+              <div className="text-[11px] text-slate-500">Trend &amp; Risk</div>
               <div className="text-sm font-semibold text-[#0F2942] mt-0.5">{risk.depletion_risk_level}</div>
-              <div className="text-[11px] text-slate-500">{risk.groundwater_trend}</div>
+              <div className="text-[11px] text-slate-500">{formatTrend(risk.groundwater_trend)}</div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3.5">
               <div className="text-[11px] text-slate-500">7d / 1m / 6m Forecast</div>
@@ -307,10 +309,10 @@ export const AquiferDigitalTwinPage: React.FC = () => {
           {/* Hydrograph (Inverted Depth Axis: shallower at top, deeper crisis at bottom!) */}
           <div className="bg-white border border-slate-200 rounded-lg p-5">
             <h2 className="text-sm font-semibold text-[#0F2942] mb-1">
-              Hydrogeological Profile: Raw vs QC-Validated Water Table (m_bgl, inverted axis)
+              Raw vs. Clean Water Table Depth
             </h2>
             <p className="text-xs text-slate-500 mb-4">
-              Deeper m_bgl values sit lower on the chart per standard hydrogeological convention; dashed lines show station-specific warning/critical thresholds.
+              Deeper levels appear lower; dashed lines mark Warning and Critical limits.
             </p>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">

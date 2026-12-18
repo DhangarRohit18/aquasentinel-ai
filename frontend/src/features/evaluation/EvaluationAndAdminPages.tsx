@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, ShieldCheck, UserPlus } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { tr } from '../../utils/i18n';
 
 export const EvaluationLabPage: React.FC = () => {
   const qc = useQueryClient();
+  const uiLang = useAppStore((s) => s.uiLang);
   const [scenarioId, setScenarioId] = useState('combined_fault_and_depletion');
 
   const { data: scenariosData } = useQuery({
@@ -31,9 +33,9 @@ export const EvaluationLabPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold text-[#0F2942]">Crisis Replay Studio & 60s Live Evaluation Lab</h1>
+        <h1 className="text-lg font-semibold text-[#0F2942]">{tr('evalTitle', uiLang)}</h1>
         <p className="text-xs text-slate-600">
-          Decoupled fault/depletion injection where detector inspects unlabelled streams only, refreshes 7d/1m/6m forecasts, retrieves RAG evidence, and logs officer tickets in &lt;60s.
+          {tr('evalSub', uiLang)}
         </p>
       </div>
 

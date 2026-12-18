@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
+import { tr } from '../../utils/i18n';
 import type { TicketItem } from '../../types';
 
 interface QueuedOfflineReport {
@@ -60,7 +61,7 @@ function toLocalDateTimeInput(d: Date): string {
 
 export const FieldOperationsWorkbench: React.FC = () => {
   const qc = useQueryClient();
-  const { user, token } = useAppStore();
+  const { user, token, uiLang } = useAppStore();
   const { data: tickets } = useQuery<TicketItem[]>({
     queryKey: ['tickets', user?.id],
     queryFn: () => apiFetch('/governance/tickets'),
@@ -380,9 +381,9 @@ export const FieldOperationsWorkbench: React.FC = () => {
       {/* Header + Offline Sync Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#0F2942]">Field Operations & Geo-Tagged Officer Execution</h1>
+          <h1 className="text-lg font-semibold text-[#0F2942]">{tr('fieldTitle', uiLang)}</h1>
           <p className="text-xs text-slate-600">
-            View assigned inspections, understand root cause, navigate on GPS, upload geo-tagged site evidence, update task status, and sync offline drafts.
+            {tr('fieldSub', uiLang)}
           </p>
         </div>
 

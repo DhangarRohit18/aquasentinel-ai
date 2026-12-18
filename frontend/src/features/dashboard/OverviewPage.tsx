@@ -6,10 +6,12 @@ import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { apiFetch } from '../../services/api';
 import { useAppStore } from '../../stores/useAppStore';
 import type { AlertItem, StationSummary } from '../../types';
+import { formatSensorHealth } from '../../utils/labels';
+import { tr } from '../../utils/i18n';
 import { PolicymakerDesk } from './PolicymakerDesk';
 
 export const OverviewPage: React.FC = () => {
-  const { user, setActivePage, setSelectedStationCode } = useAppStore();
+  const { user, setActivePage, setSelectedStationCode, uiLang } = useAppStore();
   const [viewMode, setViewMode] = useState<'operational' | 'policymaker'>(
     user?.role === 'policymaker' ? 'policymaker' : 'policymaker'
   );
@@ -37,10 +39,10 @@ export const OverviewPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold text-[#0F2942]">
-            {user ? `${user.role.replace('_', ' ').toUpperCase()} Command Overview` : 'AquaSentinel AI — Regional Groundwater Overview'}
+            {tr('overviewTitle', uiLang)}
           </h1>
           <p className="text-xs text-slate-600">
-            Real-time DWLR groundwater evaluation across Nagpur & Vidarbha with causal sensor QC and policy-grounded crisis tracking.
+            {tr('overviewSub', uiLang)}
           </p>
         </div>
 
@@ -86,50 +88,50 @@ export const OverviewPage: React.FC = () => {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="aqua-pop-card gsap-pop gsap-hover-pop p-4 border-t-2 border-t-[#0F2942]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Monitored Stations</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Stations</div>
           <div className="text-2xl font-bold text-[#0F2942] mt-1.5 tabular-nums">
             <AnimatedNumber value={overview?.total_stations} />
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">6-hourly DWLR network</div>
+          <div className="text-[11px] text-slate-500 mt-1">6-hour monitoring</div>
         </div>
         <div className="aqua-pop-card gsap-pop gsap-hover-pop p-4 border-t-2 border-t-teal-600">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Validated Readings</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Clean Readings</div>
           <div className="text-2xl font-bold text-teal-700 mt-1.5 tabular-nums">
             <AnimatedNumber value={overview?.valid_readings_count} />
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Causal QC passed</div>
+          <div className="text-[11px] text-slate-500 mt-1">Verified valid data</div>
         </div>
         <div className="aqua-pop-card gsap-pop gsap-hover-pop p-4 border-t-2 border-t-amber-500">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Faults Quarantined</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Faults Blocked</div>
           <div className="text-2xl font-bold text-amber-600 mt-1.5 tabular-nums">
             <AnimatedNumber value={overview?.sensor_faults_filtered} />
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Excluded from forecasts</div>
+          <div className="text-[11px] text-slate-500 mt-1">Spikes &amp; drift isolated</div>
         </div>
         <div className="aqua-pop-card gsap-pop gsap-hover-pop p-4 border-t-2 border-t-red-600">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Active Crisis Alerts</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Active Alerts</div>
           <div className="text-2xl font-bold text-red-600 mt-1.5 tabular-nums">
             <AnimatedNumber value={overview?.active_alerts} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            {overview?.critical_emergency_stations ?? 0} Critical/Emergency sites
+            {overview?.critical_emergency_stations ?? 0} high-risk stations
           </div>
         </div>
         <div className="aqua-pop-card gsap-pop gsap-hover-pop p-4 border-t-2 border-t-[#0F2942]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Officer Tickets</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Field Tickets</div>
           <div className="text-2xl font-bold text-[#0F2942] mt-1.5 tabular-nums">
             <AnimatedNumber value={overview?.open_tickets ?? 0} /> Open /{' '}
             <AnimatedNumber value={overview?.closed_tickets ?? 0} /> Closed
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">End-to-end SLA loop</div>
+          <div className="text-[11px] text-slate-500 mt-1">Field verification</div>
         </div>
       </div>
 
       {/* Charts + Active Crisis Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-slate-200 rounded-lg p-5">
-          <h2 className="text-sm font-semibold text-[#0F2942] mb-1">Aquifer Risk Classification Distribution</h2>
-          <p className="text-xs text-slate-500 mb-4">Computed strictly from QC-validated observations and aquifer-specific thresholds.</p>
+          <h2 className="text-sm font-semibold text-[#0F2942] mb-1">Station Risk Summary</h2>
+          <p className="text-xs text-slate-500 mb-4">Risk levels from verified clean sensor data.</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
@@ -222,7 +224,7 @@ export const OverviewPage: React.FC = () => {
                     {s.stage_of_extraction_pct !== null ? `${s.stage_of_extraction_pct}%` : 'UNKNOWN'}{' '}
                     <span className="text-[10px] text-slate-500">({s.extraction_data_status})</span>
                   </td>
-                  <td className="px-4 py-2.5">{s.sensor_health}</td>
+                  <td className="px-4 py-2.5">{formatSensorHealth(s.sensor_health)}</td>
                   <td className="px-4 py-2.5">
                     <span
                       className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
